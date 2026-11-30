@@ -16,6 +16,7 @@ the raw repo may have been re-scraped since the R oracle was compiled.
 
 import polars as pl
 import pytest
+from nba_data_build.reshapers import second_chance_columns
 
 from tests.nba_data_build._parity_helpers import assert_parquet_parity
 from tests.nba_data_build.conftest import oracle_path
@@ -27,7 +28,9 @@ NAME_COLS = ("athlete_name_1", "athlete_name_2", "athlete_name_3")
 # score_source; sdv-py's tests/test_basketball_score_repair.py owns that contract, so the two
 # score columns leave the oracle comparison and score_source is an allowed additive column.
 SCORE_COLS = ("home_score", "away_score")
-ADDITIVE_COLS = (*NAME_COLS, "score_source")
+# sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
+# checks their values against a hand count).
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
 
 
 @pytest.mark.xfail(
@@ -71,4 +74,4 @@ def test_pbp_row_and_column_count_match_oracle(built_base):
     py = pl.read_parquet(built_base / "pbp" / "parquet" / "play_by_play_2025.parquet")
     r = pl.read_parquet(oracle_path("pbp", "play_by_play"))
     assert py.shape[0] == r.shape[0]
-    assert set(py.columns) == set(r.columns) | {"score_source"}
+    assert set(py.columns) == set(r.columns) | {"score_source", *second_chance_columns()["pbp"]}
