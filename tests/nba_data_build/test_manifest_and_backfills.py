@@ -6,7 +6,10 @@ team_box ``largest_lead`` backfill.
 
 import polars as pl
 from nba_data_build.config import REGISTRY
-from nba_data_build.reshapers import team_box_season_postprocess
+from nba_data_build.reshapers import second_chance_columns, team_box_season_postprocess
+
+#: the second-chance columns the team_box pass appends after the backfill (test_second_chance.py)
+_SC = len(second_chance_columns()["team_box"])
 
 _RAW = "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba"
 
@@ -49,15 +52,22 @@ def test_pbp_team_box_player_box_never_write_a_tree_csv():
 
 
 def test_team_box_backfills_largest_lead_when_the_payload_union_lacks_it():
-    without = pl.DataFrame({"game_id": [1, 2], "team_id": [3, 4]})
+    without = pl.DataFrame(
+        {"game_id": [1, 2], "team_id": [3, 4]},
+        schema_overrides={"game_id": pl.Int32, "team_id": pl.Int32},
+    )
     out = team_box_season_postprocess(without)
-    assert out.columns[-1] == "largest_lead"  # R relocates it to last
+    # R relocates it to last (the second-chance columns follow it)
+    assert out.columns[:-_SC][-1] == "largest_lead"
     assert out.schema["largest_lead"] == pl.Utf8
     assert out.get_column("largest_lead").to_list() == [None, None]
 
 
 def test_team_box_backfill_leaves_a_season_that_ships_largest_lead_alone():
-    with_ll = pl.DataFrame({"game_id": [1], "largest_lead": ["12"], "team_id": [3]})
+    with_ll = pl.DataFrame(
+        {"game_id": [1], "largest_lead": ["12"], "team_id": [3]},
+        schema_overrides={"game_id": pl.Int32, "team_id": pl.Int32},
+    )
     out = team_box_season_postprocess(with_ll)
-    assert out.columns == ["game_id", "largest_lead", "team_id"]  # untouched
+    assert out.columns[:-_SC] == ["game_id", "largest_lead", "team_id"]  # untouched
     assert out.get_column("largest_lead").to_list() == ["12"]
