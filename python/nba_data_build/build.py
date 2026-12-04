@@ -9,7 +9,7 @@ not take, an ``AssetFetchError`` from a failed release read, a parser bug)
 fails the season with :class:`BuildError` before anything is written or
 published, and so does a season that reshapes 0 games. A season whose raw
 schedule has no ``game_json`` games yet (pre-season) is an error too, unless
-the caller passes ``allow_empty``. (Before 2026-12 failed games were logged
+the caller passes ``allow_empty`` and no scheduled game has started. (Before 2026-12 failed games were logged
 and dropped, R ``tryCatch`` parity, so a broken run published a short season
 and still exited 0.)
 
@@ -20,12 +20,13 @@ before ``player_season_stats`` for a season (see ``reshapers.player_season_stats
 
 from __future__ import annotations
 
+import datetime as dt
 import time
 from pathlib import Path
 
 import polars as pl
 
-from nba_data_build import event_order, ingest, io, publish, reshapers
+from nba_data_build import event_order, ingest, io, publish, reshapers, v3_guard
 from nba_data_build._logging import get_logger
 from nba_data_build.config import REGISTRY
 
@@ -75,12 +76,17 @@ def build_season(
             Fox / Yahoo player or game ids from hoopR-nba-alt-data
             (``reshapers.crosswalk_fill_alt``), offline, leaving every other column as committed.
         allow_empty: Per-game datasets -- a season whose raw schedule has no
-            ``game_json`` games (pre-season) returns an empty frame instead of
-            raising. Never allows a missing schedule, a failed game or a season
-            whose games all reshape to 0 rows.
+            ``game_json`` games returns an empty frame instead of raising, but
+            only while no scheduled game has started (pre-season): a game whose
+            start is at or before now, or that has no parseable start, without
+            a payload still fails the season. Never allows a missing schedule, a
+            failed game or a season whose games all reshape to 0 rows.
         allow_v3_fallback: pbp with ``SDV_PBP_EVENT_ORDER=1`` only -- accept a
             v3-era season (2013+) in which no game was placed by the v3 order
-            (the v3 release or the crosswalk is missing for the season).
+            (the v3 release or the crosswalk is missing for the season). The
+            per-game check (a game that builds without v3 placement fails the
+            season, unless it is dated after the v3 release's latest game) is
+            ``cli.main``'s error filter, which this flag also turns off.
 
     Returns:
         pl.DataFrame: The built season frame, or an empty frame for an allowed empty season.
@@ -88,7 +94,8 @@ def build_season(
     Raises:
         BuildError: A game failed (no readable payload, or its reshape raised),
             no game reshaped, the season has no games and ``allow_empty`` is
-            False, or (event order on) a v3-era season placed no game.
+            False or a scheduled game has already started, or (event order on)
+            a v3-era season placed no game.
         FileNotFoundError: The raw season schedule cannot be read.
 
     Example:
@@ -175,6 +182,7 @@ def build_season(
                 f"{dataset} {season}: no game_json games in the season schedule "
                 "(pass --allow-empty for a season that has not started)"
             )
+        _check_not_started(dataset, season, ingest.season_schedule_starts(season, raw_root=root))
         log.warning(
             "%s %s: no game_json games in the season schedule; nothing built", dataset, season
         )
@@ -187,13 +195,20 @@ def build_season(
         root,
         mode,
     )
+    if spec.reshaper == "pbp" and event_order.enabled():
+        # read the season's v3 inputs once, before the pool; name the games the release cannot place yet
+        v3_guard.prepare(season, game_ids, ingest.season_schedule_starts(season, raw_root=root))
     reshape = reshapers.RESHAPERS[spec.reshaper]
     frames: list[pl.DataFrame] = []
     missing: list[int] = []
     failed: list[tuple[int, str]] = []
 
     def _read_reshape(gid: int):
-        final = ingest.read_final(gid, raw_root=root)
+        try:
+            final = ingest.read_final(gid, raw_root=root)
+        except Exception as e:  # a failed read (not a 404): collected, then the season fails below
+            log.error("%s %s: read failed for game %s: %r", dataset, season, gid, e)
+            return ("failed", repr(e))
         if final is None:
             return ("missing", None)
         try:
@@ -254,14 +269,39 @@ def build_season(
     return out
 
 
+def _check_not_started(
+    dataset: str, season: int, schedule: pl.DataFrame, *, now: dt.datetime | None = None
+) -> None:
+    """Fail an empty season (no ``game_json`` game) in which a scheduled game has already started.
+
+    ``--allow-empty`` is for a season that has not started. A game whose start is at or before ``now``
+    (UTC), or that has no parseable start, and has no payload means the raw scrape is behind or broken,
+    which must not publish as an empty season.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    started = schedule.filter(
+        pl.col("start").is_null() | (pl.col("start") <= pl.lit(now, pl.Datetime("us", "UTC")))
+    )
+    if started.height:
+        first = started.sort("start", nulls_last=True).head(_SHOW_FAILED)
+        raise BuildError(
+            f"{dataset} {season}: no game_json games, but {started.height} scheduled game(s) have "
+            f"started by {now:%Y-%m-%d %H:%MZ} or have no start time; --allow-empty covers only a "
+            "season that has not started. First: "
+            + "; ".join(f"{g} ({s})" for g, s in first.select("game_id", "start").iter_rows())
+        )
+
+
 def _check_v3_placement(out: pl.DataFrame, season: int, *, allow_fallback: bool) -> None:
     """Log how many games the v3 order placed, and fail a v3-era season that placed none.
 
     Only a game whose score is rebuilt can be placed (a game that keeps ESPN's
     posted scores stays in array order). Each game that falls back for want of
-    v3 rows or a crosswalk row is named by sdv-py's ``V3PlacementWarning``; a
-    season with rebuilt games and no placed game means the season's v3 release
-    or crosswalk was missing, which must not pass silently.
+    v3 rows or a crosswalk row raises sdv-py's ``V3PlacementWarning`` as an error
+    under ``cli.main`` (``v3_guard.fail_on_fallback``), which fails the season
+    before this check, unless the game is dated after the v3 release's latest
+    game. A season with rebuilt games and no placed game means the season's v3
+    release or crosswalk was missing, which must not pass silently either.
     """
     from sportsdataverse.basketball.espn_order_repairs import SOURCE_V3
     from sportsdataverse.basketball.espn_v3_placement import FIRST_V3_SEASON
@@ -273,7 +313,8 @@ def _check_v3_placement(out: pl.DataFrame, season: int, *, allow_fallback: bool)
         )
     games = out.group_by("game_id").agg(
         (pl.col("score_source").first() == "rebuilt").alias("rebuilt"),
-        (pl.col("order_source").first() == SOURCE_V3).alias("placed"),
+        # a placed game the #146 resequencer reordered reads "v3_placement+resequenced"
+        pl.col("order_source").first().str.starts_with(SOURCE_V3).fill_null(False).alias("placed"),
     )
     n_rebuilt = int(games["rebuilt"].sum())
     n_placed = int(games["placed"].sum())
