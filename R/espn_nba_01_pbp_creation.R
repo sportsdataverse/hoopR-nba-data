@@ -423,7 +423,17 @@ nba_pbp_games <- function(y) {
       paste0("nba/pbp/parquet/play_by_play_", y, ".parquet")
     )
 
-    if (!opt$no_upload) {
+    # The Python build (python/nba_data_build) is the espn_nba_pbp publisher. This R
+    # rollback path writes the local files but uploads the pbp only with
+    # SDV_R_UPLOAD_PBP=1, so a manual R run cannot put R's array-order pbp over
+    # the Python release (the shots upload below is unchanged).
+    r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+    if (!opt$no_upload && !r_upload_pbp) {
+      cli::cli_alert_info(
+        "Not uploading play_by_play_{y} to espn_nba_pbp (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+      )
+    }
+    if (!opt$no_upload && r_upload_pbp) {
       retry_rate <- purrr::rate_backoff(
         pause_base = 1,
         pause_min = 60,
