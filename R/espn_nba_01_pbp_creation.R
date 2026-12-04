@@ -429,8 +429,8 @@ nba_pbp_games <- function(y) {
     # cannot put R's array-order pbp or shots over the Python releases.
     r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
     if (!opt$no_upload && !r_upload_pbp) {
-      cli::cli_alert_info(
-        "Not uploading play_by_play_{y} to espn_nba_pbp (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+      cli::cli_alert_warning(
+        "Not uploading play_by_play_{y} to espn_nba_pbp: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
       )
     }
     if (!opt$no_upload && r_upload_pbp) {
@@ -518,8 +518,8 @@ nba_pbp_games <- function(y) {
       )
 
       if (!opt$no_upload && !r_upload_pbp) {
-        cli::cli_alert_info(
-          "Not uploading shots_{y} to espn_nba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+        cli::cli_alert_warning(
+          "Not uploading shots_{y} to espn_nba_shots: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
         )
       }
       if (!opt$no_upload && r_upload_pbp) {

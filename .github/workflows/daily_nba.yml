@@ -115,6 +115,9 @@ jobs:
           # event_order.py) and the R rollback's pbp + shots uploads (R/espn_nba_01_pbp_creation.R).
           SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
           SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
+          # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out
+          # when their raw payload is permanently unreadable (python/nba_data_build/cli.py).
+          HOOPR_NBA_ALLOW_FAILED_GAMES: ${{ vars.HOOPR_NBA_ALLOW_FAILED_GAMES }}
         run: |
           # Python is the default (CI-validated: run 29307565217 built + published
           # all NBA datasets). use_python_build=false selects the R path within
