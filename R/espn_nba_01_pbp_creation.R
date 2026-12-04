@@ -423,10 +423,10 @@ nba_pbp_games <- function(y) {
       paste0("nba/pbp/parquet/play_by_play_", y, ".parquet")
     )
 
-    # The Python build (python/nba_data_build) is the espn_nba_pbp publisher. This R
-    # rollback path writes the local files but uploads the pbp only with
-    # SDV_R_UPLOAD_PBP=1, so a manual R run cannot put R's array-order pbp over
-    # the Python release (the shots upload below is unchanged).
+    # The Python build (python/nba_data_build) is the espn_nba_pbp and espn_nba_shots
+    # publisher. This R rollback path writes the local files but uploads the pbp, and
+    # the shots derived from it below, only with SDV_R_UPLOAD_PBP=1, so a manual R run
+    # cannot put R's array-order pbp or shots over the Python releases.
     r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
     if (!opt$no_upload && !r_upload_pbp) {
       cli::cli_alert_info(
@@ -517,7 +517,12 @@ nba_pbp_games <- function(y) {
         msg_done = "Updated {y} ESPN NBA Shots GitHub Release!"
       )
 
-      if (!opt$no_upload) {
+      if (!opt$no_upload && !r_upload_pbp) {
+        cli::cli_alert_info(
+          "Not uploading shots_{y} to espn_nba_shots (set SDV_R_UPLOAD_PBP=1 to upload from R)"
+        )
+      }
+      if (!opt$no_upload && r_upload_pbp) {
         shots_retry_rate <- purrr::rate_backoff(pause_base = 1, pause_min = 1, max_times = 5)
         purrr::insistently(
           sportsdataversedata::sportsdataverse_save,
