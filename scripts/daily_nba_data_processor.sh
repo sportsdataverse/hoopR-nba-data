@@ -173,11 +173,23 @@ do
         git config --local user.email "action@github.com"
         git config --local user.name "Github Action"
         SEASON_RC=0
+        PBP_FAILED=0
 
         # ::group:: markers collapse each dataset in the Actions UI; in the
         # tee'd season logfile they read as plain section headers.
         run_py() {
             local ds="$1"
+            # team_box / player_box count their second-chance columns from the pbp
+            # built in this run, shots read it, and schedules flag its games: after
+            # a failed pbp build they would publish from a stale or missing pbp.
+            case "$ds" in
+                team_box|player_box|shots|schedules)
+                    if [ "$PBP_FAILED" = "1" ]; then
+                        echo "::warning ::skipping nba_data_build $ds for season $i: the pbp build failed"
+                        return 0
+                    fi
+                    ;;
+            esac
             echo "::group::nba_data_build $ds $i"
             # Run inside python/ so the flat nba_data_build package is importable
             # (it is not pip-installed; found via CWD/pythonpath). --base ../nba
@@ -189,6 +201,7 @@ do
                 rc=$?
                 echo "::warning ::nba_data_build $ds for season $i exited with code $rc"
                 SEASON_RC=$rc
+                [ "$ds" = "pbp" ] && PBP_FAILED=1
             }
             echo "::endgroup::"
         }
