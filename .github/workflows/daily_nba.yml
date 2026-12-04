@@ -31,9 +31,9 @@ on:
         type: string
       use_python_build:
         required: false
-        description: "Use the python nba_data_build processor instead of R (default: R)"
+        description: "Use the python nba_data_build processor (default); false runs the R rollback path, which does not upload the pbp unless SDV_R_UPLOAD_PBP=1"
         type: boolean
-        default: false
+        default: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
