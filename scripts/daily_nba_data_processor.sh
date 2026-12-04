@@ -181,9 +181,11 @@ do
             echo "::group::nba_data_build $ds $i"
             # Run inside python/ so the flat nba_data_build package is importable
             # (it is not pip-installed; found via CWD/pythonpath). --base ../nba
-            # writes into the repo-root nba/ tree.
+            # writes into the repo-root nba/ tree. --allow-empty: the cron starts
+            # before opening night, when the season has no game_json games yet
+            # (a failed game or a 0-game reshape still fails the dataset).
             ( cd python && uv run python -m nba_data_build \
-                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish ) || {
+                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish --allow-empty ) || {
                 rc=$?
                 echo "::warning ::nba_data_build $ds for season $i exited with code $rc"
                 SEASON_RC=$rc
