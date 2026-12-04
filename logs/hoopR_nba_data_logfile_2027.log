@@ -1,115 +1,137 @@
 From https://github.com/sportsdataverse/hoopR-nba-data
  * [new branch]        feat/second-chance-columns -> origin/feat/second-chance-columns
 ::group::nba_data_build pbp 2027
-2026-12-03 12:47:26 [INFO] nba_data_build: pbp 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:47:36 [INFO] nba_data_build: pbp 2027: 250/311 games collected
-2026-12-03 12:47:55 [INFO] nba_data_build: wrote ../nba/pbp/parquet/play_by_play_2027.parquet (5.2MB) + play_by_play_2027.rds (5.4MB), 153964 rows x 74 cols; manifest n/a (not manifested)
-2026-12-03 12:47:57 [INFO] nba_data_build: pbp 2027: unchanged on espn_nba_pbp -- skipped
-2026-12-03 12:47:57 [INFO] nba_data_build: pbp 2027: done -- 153964 rows from 311/311 games in 31.2s
-2026-12-03 12:47:57 [INFO] nba_data_build: pbp 2027: season complete -- 153964 rows
-2026-12-03 12:47:58 [INFO] nba_data_build: espn_nba_pbp: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:36:44 [INFO] nba_data_build: pbp 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:36:53 [INFO] nba_data_build: pbp 2027: 250/311 games collected
+2026-12-04 12:37:12 [INFO] nba_data_build: wrote ../nba/pbp/parquet/play_by_play_2027.parquet (5.2MB) + play_by_play_2027.rds (5.4MB), 153964 rows x 74 cols; manifest n/a (not manifested)
+2026-12-04 12:37:14 [INFO] nba_data_build: pbp 2027: unchanged on espn_nba_pbp -- skipped
+2026-12-04 12:37:14 [INFO] nba_data_build: pbp 2027: done -- 153964 rows from 311/311 games in 31.0s
+2026-12-04 12:37:14 [INFO] nba_data_build: pbp 2027: season complete -- 153964 rows
+2026-12-04 12:37:15 [INFO] nba_data_build: espn_nba_pbp: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build team_box 2027
-2026-12-03 12:48:00 [INFO] nba_data_build: team_box 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:05 [INFO] nba_data_build: team_box 2027: 250/311 games collected
-2026-12-03 12:48:07 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2027.parquet (78.4KB) + team_box_2027.rds (62.3KB), 622 rows x 88 cols; manifest n/a (not manifested)
-2026-12-03 12:48:07 [INFO] nba_data_build: team_box 2027: unchanged on espn_nba_team_boxscores -- skipped
-2026-12-03 12:48:07 [INFO] nba_data_build: team_box 2027: done -- 622 rows from 311/311 games in 7.0s
-2026-12-03 12:48:07 [INFO] nba_data_build: team_box 2027: season complete -- 622 rows
-2026-12-03 12:48:08 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:37:17 [INFO] nba_data_build: team_box 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:37:22 [INFO] nba_data_build: team_box 2027: 250/311 games collected
+2026-12-04 12:37:24 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2027.parquet (78.4KB) + team_box_2027.rds (62.3KB), 622 rows x 88 cols; manifest n/a (not manifested)
+2026-12-04 12:37:24 [INFO] nba_data_build: team_box 2027: unchanged on espn_nba_team_boxscores -- skipped
+2026-12-04 12:37:24 [INFO] nba_data_build: team_box 2027: done -- 622 rows from 311/311 games in 7.0s
+2026-12-04 12:37:24 [INFO] nba_data_build: team_box 2027: season complete -- 622 rows
+2026-12-04 12:37:25 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build player_box 2027
-2026-12-03 12:48:10 [INFO] nba_data_build: player_box 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:13 [INFO] nba_data_build: player_box 2027: 250/311 games collected
-2026-12-03 12:48:16 [INFO] nba_data_build: wrote ../nba/player_box/parquet/player_box_2027.parquet (196.2KB) + player_box_2027.rds (235.6KB), 8205 rows x 68 cols; manifest n/a (not manifested)
-2026-12-03 12:48:16 [INFO] nba_data_build: player_box 2027: unchanged on espn_nba_player_boxscores -- skipped
-2026-12-03 12:48:16 [INFO] nba_data_build: player_box 2027: done -- 8205 rows from 311/311 games in 6.6s
-2026-12-03 12:48:17 [INFO] nba_data_build: player_box 2027: season complete -- 8205 rows
-2026-12-03 12:48:17 [INFO] nba_data_build: espn_nba_player_boxscores: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:37:27 [INFO] nba_data_build: player_box 2027: per-game build starting -- 311 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:37:30 [INFO] nba_data_build: player_box 2027: 250/311 games collected
+2026-12-04 12:37:33 [INFO] nba_data_build: wrote ../nba/player_box/parquet/player_box_2027.parquet (196.2KB) + player_box_2027.rds (235.6KB), 8205 rows x 68 cols; manifest n/a (not manifested)
+2026-12-04 12:37:33 [INFO] nba_data_build: player_box 2027: unchanged on espn_nba_player_boxscores -- skipped
+2026-12-04 12:37:33 [INFO] nba_data_build: player_box 2027: done -- 8205 rows from 311/311 games in 6.5s
+2026-12-04 12:37:33 [INFO] nba_data_build: player_box 2027: season complete -- 8205 rows
+2026-12-04 12:37:34 [INFO] nba_data_build: espn_nba_player_boxscores: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build player_core 2027
-2026-12-03 12:48:19 [INFO] nba_data_build: player_core 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:23 [INFO] nba_data_build: wrote ../nba/player_core/parquet/player_core_2027.parquet (60.2KB) + player_core_2027.rds (47.7KB) + player_core_2027.csv (165.6KB), 505 rows x 36 cols; manifest n/a (not manifested)
-2026-12-03 12:48:23 [INFO] nba_data_build: player_core 2027: unchanged on espn_nba_player_core -- skipped
-2026-12-03 12:48:23 [INFO] nba_data_build: player_core 2027: done -- 505 rows in 3.7s
-2026-12-03 12:48:23 [INFO] nba_data_build: player_core 2027: season complete -- 505 rows
-2026-12-03 12:48:24 [INFO] nba_data_build: espn_nba_player_core: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:37:36 [INFO] nba_data_build: player_core 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:37:41 [INFO] nba_data_build: wrote ../nba/player_core/parquet/player_core_2027.parquet (60.2KB) + player_core_2027.rds (47.7KB) + player_core_2027.csv (165.6KB), 505 rows x 36 cols; manifest n/a (not manifested)
+2026-12-04 12:37:42 [INFO] nba_data_build: uploading player_core_2027.rds (47.7KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_core
+2026-12-04 12:37:44 [INFO] nba_data_build: uploaded player_core_2027.rds -> espn_nba_player_core (asset 1/3)
+2026-12-04 12:37:44 [INFO] nba_data_build: uploading player_core_2027.csv (165.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_core
+2026-12-04 12:37:47 [INFO] nba_data_build: uploaded player_core_2027.csv -> espn_nba_player_core (asset 2/3)
+2026-12-04 12:37:47 [INFO] nba_data_build: uploading player_core_2027.parquet (60.2KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_core
+2026-12-04 12:37:49 [INFO] nba_data_build: uploaded player_core_2027.parquet -> espn_nba_player_core (asset 3/3)
+2026-12-04 12:37:58 [INFO] nba_data_build: stamped espn_nba_player_core with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-04 12:37:58 [INFO] nba_data_build: player_core 2027: done -- 505 rows in 21.8s
+2026-12-04 12:37:58 [INFO] nba_data_build: player_core 2027: season complete -- 505 rows
+2026-12-04 12:37:58 [INFO] nba_data_build: espn_nba_player_core: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build schedules 2027
-2026-12-03 12:48:26 [INFO] nba_data_build: schedules 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:26 [INFO] nba_data_build: wrote ../nba/schedules/parquet/nba_schedule_2027.parquet (187.5KB) + nba_schedule_2027.rds (209.6KB) + nba_schedule_2027.csv (3.7MB), 1229 rows x 79 cols; manifest n/a (not manifested)
-2026-12-03 12:48:27 [INFO] nba_data_build: schedules 2027: unchanged on espn_nba_schedules -- skipped
-2026-12-03 12:48:27 [INFO] nba_data_build: wrote ../nba/schedules/nba_schedule_master.parquet (3.3MB), 42955 rows x 80 cols
-2026-12-03 12:48:27 [INFO] nba_data_build: wrote ../nba/schedules/nba_games_in_data_repo.parquet (2.4MB), 31452 rows x 80 cols
-2026-12-03 12:48:28 [INFO] nba_data_build: unchanged nba_schedule_master.parquet on espn_nba_schedules -- skipped
-2026-12-03 12:48:28 [INFO] nba_data_build: unchanged nba_schedule_master.csv on espn_nba_schedules -- skipped
-2026-12-03 12:48:28 [INFO] nba_data_build: unchanged nba_games_in_data_repo.parquet on espn_nba_schedules -- skipped
-2026-12-03 12:48:28 [INFO] nba_data_build: unchanged nba_games_in_data_repo.csv on espn_nba_schedules -- skipped
-2026-12-03 12:48:28 [INFO] nba_data_build: schedules 2027: done -- 1229 rows in 1.9s
-2026-12-03 12:48:28 [INFO] nba_data_build: schedules 2027: season complete -- 1229 rows
-2026-12-03 12:48:28 [INFO] nba_data_build: espn_nba_schedules: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:38:01 [INFO] nba_data_build: schedules 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:38:01 [INFO] nba_data_build: wrote ../nba/schedules/parquet/nba_schedule_2027.parquet (187.5KB) + nba_schedule_2027.rds (209.6KB) + nba_schedule_2027.csv (3.7MB), 1229 rows x 79 cols; manifest n/a (not manifested)
+2026-12-04 12:38:02 [INFO] nba_data_build: schedules 2027: unchanged on espn_nba_schedules -- skipped
+2026-12-04 12:38:02 [INFO] nba_data_build: wrote ../nba/schedules/nba_schedule_master.parquet (3.3MB), 42955 rows x 80 cols
+2026-12-04 12:38:02 [INFO] nba_data_build: wrote ../nba/schedules/nba_games_in_data_repo.parquet (2.4MB), 31452 rows x 80 cols
+2026-12-04 12:38:03 [INFO] nba_data_build: unchanged nba_schedule_master.parquet on espn_nba_schedules -- skipped
+2026-12-04 12:38:03 [INFO] nba_data_build: unchanged nba_schedule_master.csv on espn_nba_schedules -- skipped
+2026-12-04 12:38:03 [INFO] nba_data_build: unchanged nba_games_in_data_repo.parquet on espn_nba_schedules -- skipped
+2026-12-04 12:38:03 [INFO] nba_data_build: unchanged nba_games_in_data_repo.csv on espn_nba_schedules -- skipped
+2026-12-04 12:38:03 [INFO] nba_data_build: schedules 2027: done -- 1229 rows in 2.5s
+2026-12-04 12:38:03 [INFO] nba_data_build: schedules 2027: season complete -- 1229 rows
+2026-12-04 12:38:04 [INFO] nba_data_build: espn_nba_schedules: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build shots 2027
-2026-12-03 12:48:30 [INFO] nba_data_build: shots 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:34 [INFO] nba_data_build: wrote ../nba/shots/parquet/shots_2027.parquet (932.6KB) + shots_2027.rds (1.0MB) + shots_2027.csv (8.3MB), 69741 rows x 20 cols; manifest nba_shots_in_data_repo.csv appended
-2026-12-03 12:48:34 [INFO] nba_data_build: shots 2027: unchanged on espn_nba_shots -- skipped
-2026-12-03 12:48:34 [INFO] nba_data_build: shots 2027: done -- 69741 rows in 3.8s
-2026-12-03 12:48:34 [INFO] nba_data_build: shots 2027: season complete -- 69741 rows
-2026-12-03 12:48:35 [INFO] nba_data_build: espn_nba_shots: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:38:06 [INFO] nba_data_build: shots 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:38:09 [INFO] nba_data_build: wrote ../nba/shots/parquet/shots_2027.parquet (932.6KB) + shots_2027.rds (1.0MB) + shots_2027.csv (8.3MB), 69741 rows x 20 cols; manifest nba_shots_in_data_repo.csv appended
+2026-12-04 12:38:10 [INFO] nba_data_build: shots 2027: unchanged on espn_nba_shots -- skipped
+2026-12-04 12:38:10 [INFO] nba_data_build: shots 2027: done -- 69741 rows in 3.9s
+2026-12-04 12:38:10 [INFO] nba_data_build: shots 2027: season complete -- 69741 rows
+2026-12-04 12:38:10 [INFO] nba_data_build: espn_nba_shots: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build rosters 2027
-2026-12-03 12:48:37 [INFO] nba_data_build: rosters 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:37 [INFO] nba_data_build: wrote ../nba/rosters/parquet/rosters_2027.parquet (70.4KB) + rosters_2027.rds (55.9KB) + rosters_2027.csv (223.3KB), 531 rows x 36 cols; manifest nba_rosters_in_data_repo.csv appended
-2026-12-03 12:48:38 [INFO] nba_data_build: rosters 2027: unchanged on espn_nba_rosters -- skipped
-2026-12-03 12:48:38 [INFO] nba_data_build: rosters 2027: done -- 531 rows in 0.8s
-2026-12-03 12:48:38 [INFO] nba_data_build: rosters 2027: season complete -- 531 rows
-2026-12-03 12:48:38 [INFO] nba_data_build: espn_nba_rosters: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:38:12 [INFO] nba_data_build: rosters 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:38:13 [INFO] nba_data_build: wrote ../nba/rosters/parquet/rosters_2027.parquet (70.4KB) + rosters_2027.rds (55.9KB) + rosters_2027.csv (223.3KB), 531 rows x 36 cols; manifest nba_rosters_in_data_repo.csv appended
+2026-12-04 12:38:14 [INFO] nba_data_build: rosters 2027: unchanged on espn_nba_rosters -- skipped
+2026-12-04 12:38:14 [INFO] nba_data_build: rosters 2027: done -- 531 rows in 1.4s
+2026-12-04 12:38:14 [INFO] nba_data_build: rosters 2027: season complete -- 531 rows
+2026-12-04 12:38:14 [INFO] nba_data_build: espn_nba_rosters: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build player_season_stats 2027
-2026-12-03 12:48:40 [INFO] nba_data_build: player_season_stats 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:44 [INFO] nba_data_build: wrote ../nba/player_season_stats/parquet/player_season_stats_2027.parquet (103.4KB) + player_season_stats_2027.rds (138.8KB) + player_season_stats_2027.csv (5.0MB), 26525 rows x 15 cols; manifest nba_player_season_stats_in_data_repo.csv appended
-2026-12-03 12:48:45 [INFO] nba_data_build: player_season_stats 2027: unchanged on espn_nba_player_season_stats -- skipped
-2026-12-03 12:48:45 [INFO] nba_data_build: player_season_stats 2027: done -- 26525 rows in 4.2s
-2026-12-03 12:48:45 [INFO] nba_data_build: player_season_stats 2027: season complete -- 26525 rows
-2026-12-03 12:48:45 [INFO] nba_data_build: espn_nba_player_season_stats: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:38:16 [INFO] nba_data_build: player_season_stats 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:38:22 [INFO] nba_data_build: wrote ../nba/player_season_stats/parquet/player_season_stats_2027.parquet (103.6KB) + player_season_stats_2027.rds (138.9KB) + player_season_stats_2027.csv (5.0MB), 26525 rows x 15 cols; manifest nba_player_season_stats_in_data_repo.csv appended
+2026-12-04 12:38:22 [INFO] nba_data_build: uploading player_season_stats_2027.rds (138.9KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_season_stats
+2026-12-04 12:38:25 [INFO] nba_data_build: uploaded player_season_stats_2027.rds -> espn_nba_player_season_stats (asset 1/4)
+2026-12-04 12:38:25 [INFO] nba_data_build: uploading player_season_stats_2027.csv (5.0MB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_season_stats
+2026-12-04 12:38:27 [INFO] nba_data_build: uploaded player_season_stats_2027.csv -> espn_nba_player_season_stats (asset 2/4)
+2026-12-04 12:38:27 [INFO] nba_data_build: uploading nba_player_season_stats_in_data_repo.csv (5.1KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_season_stats
+2026-12-04 12:38:30 [INFO] nba_data_build: uploaded nba_player_season_stats_in_data_repo.csv -> espn_nba_player_season_stats (asset 3/4)
+2026-12-04 12:38:30 [INFO] nba_data_build: uploading player_season_stats_2027.parquet (103.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_player_season_stats
+2026-12-04 12:38:32 [INFO] nba_data_build: uploaded player_season_stats_2027.parquet -> espn_nba_player_season_stats (asset 4/4)
+2026-12-04 12:38:42 [INFO] nba_data_build: stamped espn_nba_player_season_stats with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-04 12:38:42 [INFO] nba_data_build: player_season_stats 2027: done -- 26525 rows in 25.1s
+2026-12-04 12:38:42 [INFO] nba_data_build: player_season_stats 2027: season complete -- 26525 rows
+2026-12-04 12:38:42 [INFO] nba_data_build: espn_nba_player_season_stats: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build team_season_stats 2027
-2026-12-03 12:48:47 [INFO] nba_data_build: team_season_stats 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:48 [INFO] nba_data_build: wrote ../nba/team_season_stats/parquet/team_season_stats_2027.parquet (18.3KB) + team_season_stats_2027.rds (14.3KB) + team_season_stats_2027.csv (287.9KB), 1380 rows x 16 cols; manifest nba_team_season_stats_in_data_repo.csv appended
-2026-12-03 12:48:48 [INFO] nba_data_build: team_season_stats 2027: unchanged on espn_nba_team_season_stats -- skipped
-2026-12-03 12:48:48 [INFO] nba_data_build: team_season_stats 2027: done -- 1380 rows in 0.8s
-2026-12-03 12:48:48 [INFO] nba_data_build: team_season_stats 2027: season complete -- 1380 rows
-2026-12-03 12:48:48 [INFO] nba_data_build: espn_nba_team_season_stats: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:38:44 [INFO] nba_data_build: team_season_stats 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:38:45 [INFO] nba_data_build: wrote ../nba/team_season_stats/parquet/team_season_stats_2027.parquet (18.3KB) + team_season_stats_2027.rds (14.3KB) + team_season_stats_2027.csv (288.0KB), 1380 rows x 16 cols; manifest nba_team_season_stats_in_data_repo.csv appended
+2026-12-04 12:38:45 [INFO] nba_data_build: uploading team_season_stats_2027.rds (14.3KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_season_stats
+2026-12-04 12:38:48 [INFO] nba_data_build: uploaded team_season_stats_2027.rds -> espn_nba_team_season_stats (asset 1/4)
+2026-12-04 12:38:48 [INFO] nba_data_build: uploading team_season_stats_2027.csv (288.0KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_season_stats
+2026-12-04 12:38:50 [INFO] nba_data_build: uploaded team_season_stats_2027.csv -> espn_nba_team_season_stats (asset 2/4)
+2026-12-04 12:38:50 [INFO] nba_data_build: uploading nba_team_season_stats_in_data_repo.csv (4.5KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_season_stats
+2026-12-04 12:38:52 [INFO] nba_data_build: uploaded nba_team_season_stats_in_data_repo.csv -> espn_nba_team_season_stats (asset 3/4)
+2026-12-04 12:38:52 [INFO] nba_data_build: uploading team_season_stats_2027.parquet (18.3KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_season_stats
+2026-12-04 12:38:54 [INFO] nba_data_build: uploaded team_season_stats_2027.parquet -> espn_nba_team_season_stats (asset 4/4)
+2026-12-04 12:39:03 [INFO] nba_data_build: stamped espn_nba_team_season_stats with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-04 12:39:03 [INFO] nba_data_build: team_season_stats 2027: done -- 1380 rows in 18.8s
+2026-12-04 12:39:03 [INFO] nba_data_build: team_season_stats 2027: season complete -- 1380 rows
+2026-12-04 12:39:03 [INFO] nba_data_build: espn_nba_team_season_stats: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build standings 2027
-2026-12-03 12:48:51 [INFO] nba_data_build: standings 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:51 [INFO] nba_data_build: wrote ../nba/standings/parquet/standings_2027.parquet (15.6KB) + standings_2027.rds (7.2KB) + standings_2027.csv (140.5KB), 660 rows x 24 cols; manifest nba_standings_in_data_repo.csv appended
-2026-12-03 12:48:51 [INFO] nba_data_build: standings 2027: unchanged on espn_nba_standings -- skipped
-2026-12-03 12:48:51 [INFO] nba_data_build: standings 2027: done -- 660 rows in 0.5s
-2026-12-03 12:48:51 [INFO] nba_data_build: standings 2027: season complete -- 660 rows
-2026-12-03 12:48:52 [INFO] nba_data_build: espn_nba_standings: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:39:06 [INFO] nba_data_build: standings 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:39:06 [INFO] nba_data_build: wrote ../nba/standings/parquet/standings_2027.parquet (15.6KB) + standings_2027.rds (7.2KB) + standings_2027.csv (140.5KB), 660 rows x 24 cols; manifest nba_standings_in_data_repo.csv appended
+2026-12-04 12:39:06 [INFO] nba_data_build: standings 2027: unchanged on espn_nba_standings -- skipped
+2026-12-04 12:39:06 [INFO] nba_data_build: standings 2027: done -- 660 rows in 0.8s
+2026-12-04 12:39:06 [INFO] nba_data_build: standings 2027: season complete -- 660 rows
+2026-12-04 12:39:07 [INFO] nba_data_build: espn_nba_standings: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build game_rosters 2027
-2026-12-03 12:48:54 [INFO] nba_data_build: game_rosters 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:48:58 [INFO] nba_data_build: wrote ../nba/game_rosters/parquet/game_rosters_2027.parquet (94.4KB) + game_rosters_2027.rds (120.5KB) + game_rosters_2027.csv (2.0MB), 8205 rows x 22 cols; manifest nba_game_rosters_in_data_repo.csv appended
-2026-12-03 12:48:58 [INFO] nba_data_build: game_rosters 2027: unchanged on espn_nba_game_rosters -- skipped
-2026-12-03 12:48:58 [INFO] nba_data_build: game_rosters 2027: done -- 8205 rows in 4.6s
-2026-12-03 12:48:58 [INFO] nba_data_build: game_rosters 2027: season complete -- 8205 rows
-2026-12-03 12:48:59 [INFO] nba_data_build: espn_nba_game_rosters: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:39:09 [INFO] nba_data_build: game_rosters 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:39:15 [INFO] nba_data_build: wrote ../nba/game_rosters/parquet/game_rosters_2027.parquet (94.4KB) + game_rosters_2027.rds (120.5KB) + game_rosters_2027.csv (2.0MB), 8205 rows x 22 cols; manifest nba_game_rosters_in_data_repo.csv appended
+2026-12-04 12:39:16 [INFO] nba_data_build: game_rosters 2027: unchanged on espn_nba_game_rosters -- skipped
+2026-12-04 12:39:16 [INFO] nba_data_build: game_rosters 2027: done -- 8205 rows in 6.9s
+2026-12-04 12:39:16 [INFO] nba_data_build: game_rosters 2027: season complete -- 8205 rows
+2026-12-04 12:39:16 [INFO] nba_data_build: espn_nba_game_rosters: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build officials 2027
-2026-12-03 12:49:01 [INFO] nba_data_build: officials 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:49:03 [INFO] nba_data_build: wrote ../nba/officials/parquet/officials_2027.parquet (7.8KB) + officials_2027.rds (4.1KB) + officials_2027.csv (49.4KB), 934 rows x 7 cols; manifest nba_officials_in_data_repo.csv appended
-2026-12-03 12:49:03 [INFO] nba_data_build: officials 2027: unchanged on espn_nba_officials -- skipped
-2026-12-03 12:49:03 [INFO] nba_data_build: officials 2027: done -- 934 rows in 2.4s
-2026-12-03 12:49:03 [INFO] nba_data_build: officials 2027: season complete -- 934 rows
-2026-12-03 12:49:04 [INFO] nba_data_build: espn_nba_officials: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:39:18 [INFO] nba_data_build: officials 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:39:20 [INFO] nba_data_build: wrote ../nba/officials/parquet/officials_2027.parquet (7.8KB) + officials_2027.rds (4.1KB) + officials_2027.csv (49.4KB), 934 rows x 7 cols; manifest nba_officials_in_data_repo.csv appended
+2026-12-04 12:39:21 [INFO] nba_data_build: officials 2027: unchanged on espn_nba_officials -- skipped
+2026-12-04 12:39:21 [INFO] nba_data_build: officials 2027: done -- 934 rows in 2.6s
+2026-12-04 12:39:21 [INFO] nba_data_build: officials 2027: season complete -- 934 rows
+2026-12-04 12:39:21 [INFO] nba_data_build: espn_nba_officials: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 ::group::nba_data_build draft 2027
-2026-12-03 12:49:06 [INFO] nba_data_build: draft 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-03 12:49:06 [WARNING] nba_data_build: draft 2027: season-level build produced 0 rows; nothing written
-2026-12-03 12:49:06 [INFO] nba_data_build: draft 2027: season complete -- 0 rows
-2026-12-03 12:49:07 [INFO] nba_data_build: espn_nba_draft: release seasons are contiguous and every parquet season has its .rds
+2026-12-04 12:39:23 [INFO] nba_data_build: draft 2027: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-04 12:39:24 [WARNING] nba_data_build: draft 2027: season-level build produced 0 rows; nothing written
+2026-12-04 12:39:24 [INFO] nba_data_build: draft 2027: season complete -- 0 rows
+2026-12-04 12:39:24 [INFO] nba_data_build: espn_nba_draft: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 season 2027 EXIT=0
 pushed: NBA Data Updated (Start: 2027 End: 2027) (attempt 1)
