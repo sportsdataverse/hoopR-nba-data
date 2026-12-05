@@ -16,6 +16,7 @@ the raw repo may have been re-scraped since the R oracle was compiled.
 
 import polars as pl
 import pytest
+from nba_data_build import event_order
 from nba_data_build.reshapers import second_chance_columns
 from sportsdataverse._basketball_pbp_flags import DESCRIPTOR_SCHEMA
 from sportsdataverse._espn_basketball_roles import ROLE_COLUMNS
@@ -35,7 +36,10 @@ ENRICH_COLS = (*ROLE_COLUMNS, *DESCRIPTOR_SCHEMA)
 SCORE_COLS = ("home_score", "away_score")
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
-ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ENRICH_COLS)
+# sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
+# and appends these five (test_event_order.py checks the order); without it the build carries none.
+ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ENRICH_COLS, *ORDER_COLS)
 
 
 @pytest.mark.xfail(
@@ -81,4 +85,5 @@ def test_pbp_row_and_column_count_match_oracle(built_base):
     py = pl.read_parquet(built_base / "pbp" / "parquet" / "play_by_play_2025.parquet")
     r = pl.read_parquet(oracle_path("pbp", "play_by_play"))
     assert py.shape[0] == r.shape[0]
-    assert set(py.columns) == set(r.columns) | set(ADDITIVE_COLS)
+    order = set(ORDER_COLS) if event_order.enabled() else set()
+    assert set(py.columns) == set(r.columns) | (set(ADDITIVE_COLS) - set(ORDER_COLS)) | order

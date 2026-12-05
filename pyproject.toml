@@ -26,7 +26,11 @@ dev = [
 # The helper_nba_* producers + build_nba_player_identity_lookup landed on
 # sdv-py main via PR #256 (squash f4d6523b).
 [tool.uv.sources]
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", branch = "main" }
+# Pinned to a reviewed sdv-py commit for the basketball pbp event-order republish (0373295, sdv-py
+# #1498), moved to a086acc5 to keep main's release columns (#1524, #1528; additive, they follow
+# order_index). Move the rev deliberately, then check the locked commit; a commit that changes the
+# order needs a re-diff before it publishes.
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "a086acc5a925c8134c5c994c5d90d84e229b3bd8" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

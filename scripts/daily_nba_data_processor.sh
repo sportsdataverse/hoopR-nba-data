@@ -159,6 +159,14 @@ sdv_commit_push() {
   return 1
 }
 
+# A failed pbp build can leave this season's pbp files in the working tree (written before a failed
+# publish), and the commit below would push them next to boxes that were skipped for want of that pbp.
+# Put the tree back to the last commit so the repo keeps the pbp that matches the published boxes.
+discard_local_pbp() {
+  git restore --staged --worktree -- "$1" >/dev/null 2>&1 || true
+  git clean -fdq -- "$1" >/dev/null 2>&1 || true
+}
+
 for i in $(seq "${START_YEAR}" "${END_YEAR}")
 do
     LOGFILE="logs/hoopR_nba_data_logfile_${i}.log"
@@ -173,20 +181,37 @@ do
         git config --local user.email "action@github.com"
         git config --local user.name "Github Action"
         SEASON_RC=0
+        PBP_FAILED=0
 
         # ::group:: markers collapse each dataset in the Actions UI; in the
         # tee'd season logfile they read as plain section headers.
         run_py() {
             local ds="$1"
+            # team_box / player_box count their second-chance columns from the pbp
+            # built in this run, shots read it, and schedules flag its games: after
+            # a failed pbp build they would publish from a stale or missing pbp.
+            case "$ds" in
+                team_box|player_box|shots|schedules)
+                    if [ "$PBP_FAILED" = "1" ]; then
+                        echo "::warning ::skipping nba_data_build $ds for season $i: the pbp build failed"
+                        return 0
+                    fi
+                    ;;
+            esac
             echo "::group::nba_data_build $ds $i"
             # Run inside python/ so the flat nba_data_build package is importable
             # (it is not pip-installed; found via CWD/pythonpath). --base ../nba
-            # writes into the repo-root nba/ tree.
+            # writes into the repo-root nba/ tree. --allow-empty: the cron starts
+            # before opening night, when the season has no game_json games yet
+            # (a failed game or a 0-game reshape still fails the dataset).
             ( cd python && uv run python -m nba_data_build \
-                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish ) || {
+                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish --allow-empty ) || {
                 rc=$?
                 echo "::warning ::nba_data_build $ds for season $i exited with code $rc"
                 SEASON_RC=$rc
+                # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
+                # that pbp is out, so keep its local files and let the datasets that read it run
+                if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp nba/pbp; fi
             }
             echo "::endgroup::"
         }

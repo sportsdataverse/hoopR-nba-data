@@ -31,9 +31,9 @@ on:
         type: string
       use_python_build:
         required: false
-        description: "Use the python nba_data_build processor instead of R (default: R)"
+        description: "Use the python nba_data_build processor (default); false runs the R rollback path, which does not upload the pbp unless SDV_R_UPLOAD_PBP=1"
         type: boolean
-        default: false
+        default: true
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -111,6 +111,13 @@ jobs:
           # the default github.token only reaches this repo. R uses GITHUB_PAT above.
           GH_TOKEN: ${{ secrets.SDV_GH_TOKEN }}
           SDV_SKIP_CROSSWALKS: '1'   # built on the droplet (scripts/cron_crosswalks.sh)
+          # Off unless the repo variable is "1": the v3 pbp event order (python/nba_data_build/
+          # event_order.py) and the R rollback's pbp + shots uploads (R/espn_nba_01_pbp_creation.R).
+          SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
+          SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
+          # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out
+          # when their raw payload is permanently unreadable (python/nba_data_build/cli.py).
+          HOOPR_NBA_ALLOW_FAILED_GAMES: ${{ vars.HOOPR_NBA_ALLOW_FAILED_GAMES }}
         run: |
           # Python is the default (CI-validated: run 29307565217 built + published
           # all NBA datasets). use_python_build=false selects the R path within
