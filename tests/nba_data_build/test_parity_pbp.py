@@ -81,4 +81,4 @@ def test_pbp_row_and_column_count_match_oracle(built_base):
     py = pl.read_parquet(built_base / "pbp" / "parquet" / "play_by_play_2025.parquet")
     r = pl.read_parquet(oracle_path("pbp", "play_by_play"))
     assert py.shape[0] == r.shape[0]
-    assert set(py.columns) == set(r.columns) | {"score_source", *second_chance_columns()["pbp"]}
+    assert set(py.columns) == set(r.columns) | set(ADDITIVE_COLS)
