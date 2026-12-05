@@ -18,6 +18,8 @@ import polars as pl
 import pytest
 from nba_data_build import event_order
 from nba_data_build.reshapers import second_chance_columns
+from sportsdataverse._basketball_pbp_flags import DESCRIPTOR_SCHEMA
+from sportsdataverse._espn_basketball_roles import ROLE_COLUMNS
 
 from tests.nba_data_build._parity_helpers import assert_parquet_parity
 from tests.nba_data_build.conftest import oracle_path
@@ -25,6 +27,9 @@ from tests.nba_data_build.conftest import oracle_path
 KEYS = ["game_id", "game_play_number"]
 
 NAME_COLS = ("athlete_name_1", "athlete_name_2", "athlete_name_3")
+
+# sdv-py enrich_release_pbp (#1524): labeled actor roles, shot_distance and the play-text flags
+ENRICH_COLS = (*ROLE_COLUMNS, *DESCRIPTOR_SCHEMA)
 # sdv-py >= the score-repair PR rebuilds home_score/away_score from the scoring plays and adds
 # score_source; sdv-py's tests/test_basketball_score_repair.py owns that contract, so the two
 # score columns leave the oracle comparison and score_source is an allowed additive column.
@@ -34,7 +39,7 @@ SCORE_COLS = ("home_score", "away_score")
 # sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
 # and appends these five (test_event_order.py checks the order); without it the build carries none.
 ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
-ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ORDER_COLS)
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ENRICH_COLS, *ORDER_COLS)
 
 
 @pytest.mark.xfail(
@@ -81,7 +86,4 @@ def test_pbp_row_and_column_count_match_oracle(built_base):
     r = pl.read_parquet(oracle_path("pbp", "play_by_play"))
     assert py.shape[0] == r.shape[0]
     order = set(ORDER_COLS) if event_order.enabled() else set()
-    assert (
-        set(py.columns)
-        == set(r.columns) | {"score_source", *second_chance_columns()["pbp"]} | order
-    )
+    assert set(py.columns) == set(r.columns) | (set(ADDITIVE_COLS) - set(ORDER_COLS)) | order
