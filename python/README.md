@@ -41,8 +41,9 @@ uv run pytest -q                                                        # full-f
 
 ## Dependency
 
-`sportsdataverse` is pinned to git `main` in `pyproject.toml` (`[tool.uv.sources]`)
-— the `helper_nba_*` producers merged there in sdv-py #256.
+`sportsdataverse` is pinned to a reviewed sdv-py commit (`rev = ...`) in `pyproject.toml`
+(`[tool.uv.sources]`), not to `main` — the `helper_nba_*` producers merged there in sdv-py #256. To move
+the pin, change the `rev` deliberately, run `uv lock`, and check that `uv.lock` resolves the new commit.
 
 ## Parity
 

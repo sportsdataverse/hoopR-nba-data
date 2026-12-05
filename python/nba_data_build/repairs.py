@@ -46,6 +46,7 @@ from pathlib import Path
 
 import polars as pl
 
+from nba_data_build import event_order
 from nba_data_build._logging import get_logger
 
 log = get_logger()
@@ -55,6 +56,10 @@ log = get_logger()
 _PERIOD_MAX = 10
 
 _SPREAD_LOOKUP = Path("betting_lines") / "closing_lines_odds_api.parquet"
+#: ``order_repair`` of a row the #146 resequencer moves (event order on), and the suffix its game's
+#: ``order_source`` gains.
+REPAIR_RESEQUENCED = "pbp_resequence_146"
+SOURCE_RESEQUENCED_SUFFIX = "+resequenced"
 
 # Period-identity columns borrowed wholesale from the donor neighbour row.
 _PERIOD_COLS = ("period_number", "period", "qtr", "period_display_value", "half", "game_half")
@@ -182,6 +187,19 @@ def _resequence_disordered_games(
     misplaced by construction) are touched -- well-ordered games keep ESPN's
     original order, so legitimate clock corrections elsewhere are never
     reshuffled.
+
+    The sort is stable on the stored order, so rows that share a period and a
+    clock keep the order they came in: with ``SDV_PBP_EVENT_ORDER=1`` that is
+    the v3-placed order inside each tick. With the switch on and an
+    ``order_index`` column, ``game_play_number`` stays ESPN's array position
+    (sportsdataverse-py's contract) and ``order_index`` is rewritten to each
+    row's new 0-based position in its game, so ``order_index`` keeps equal to
+    the file order. A row whose ``order_index`` changes is marked in
+    ``order_repair`` (:data:`REPAIR_RESEQUENCED`, joined with ``+`` to any
+    sdv-py repair already there) and its game's ``order_source`` gains
+    :data:`SOURCE_RESEQUENCED_SUFFIX` (``"v3_placement+resequenced"``), so a
+    placed game the repair reorders no longer reads as placed in sdv-py's order
+    alone. With the switch off, ``game_play_number`` is renumbered as before.
     """
     needed = {"game_id", "period_number", "home_score", "away_score"}
     if not needed.issubset(out.columns):
@@ -200,7 +218,12 @@ def _resequence_disordered_games(
     # Per-row points of each running score, taken in the stored (feed) order a
     # "rebuilt" score was summed in, so it can be re-accumulated after the sort.
     out = out.with_row_index("_ri").with_columns(
-        pl.col(c).cast(pl.Int64).diff().fill_null(pl.col(c).cast(pl.Int64)).over("game_id").alias(f"_pts_{c}")
+        pl.col(c)
+        .cast(pl.Int64)
+        .diff()
+        .fill_null(pl.col(c).cast(pl.Int64))
+        .over("game_id")
+        .alias(f"_pts_{c}")
         for c in ("home_score", "away_score")
     )
     affected = pl.col("game_id").is_in(sorted(games))
@@ -237,7 +260,37 @@ def _resequence_disordered_games(
 
     # Recompute the order-dependent columns for the affected games only.
     repl = []
-    if "game_play_number" in out.columns:
+    marks: list[str] = []
+    if event_order.enabled() and "order_index" in out.columns:
+        new_oi = pl.int_range(pl.len()).over("game_id").cast(out.schema["order_index"])
+        out = out.with_columns(
+            (affected & new_oi.ne_missing(pl.col("order_index"))).alias("_moved")
+        ).with_columns(pl.col("_moved").any().over("game_id").alias("_game_moved"))
+        marks = ["_moved", "_game_moved"]
+        repl.append(
+            pl.when(affected).then(new_oi).otherwise(pl.col("order_index")).alias("order_index")
+        )
+        if "order_repair" in out.columns:
+            repl.append(
+                pl.when(pl.col("_moved"))
+                .then(
+                    pl.when(pl.col("order_repair").is_null())
+                    .then(pl.lit(REPAIR_RESEQUENCED))
+                    .otherwise(pl.col("order_repair") + "+" + REPAIR_RESEQUENCED)
+                )
+                .otherwise(pl.col("order_repair"))
+                .cast(out.schema["order_repair"])
+                .alias("order_repair")
+            )
+        if "order_source" in out.columns:
+            repl.append(
+                pl.when(pl.col("_game_moved") & pl.col("order_source").is_not_null())
+                .then(pl.col("order_source") + SOURCE_RESEQUENCED_SUFFIX)
+                .otherwise(pl.col("order_source"))
+                .cast(out.schema["order_source"])
+                .alias("order_source")
+            )
+    elif "game_play_number" in out.columns:
         repl.append(
             pl.when(affected)
             .then((pl.int_range(pl.len()).over("game_id") + 1).cast(out.schema["game_play_number"]))
@@ -261,7 +314,7 @@ def _resequence_disordered_games(
                 .otherwise(pl.col(c))
                 .alias(c)
             )
-    return out.with_columns(repl).drop("_ri", "_pts_home_score", "_pts_away_score")
+    return out.with_columns(repl).drop("_ri", "_pts_home_score", "_pts_away_score", *marks)
 
 
 def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
@@ -291,7 +344,9 @@ def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
         )
         .with_columns(pl.col("game_id").cast(out.schema["game_id"], strict=False))
     )
-    out = out.join(lk, on="game_id", how="left")
+    # the placed order is the row order: with the event-order switch on, the join must not move a row
+    keep_order: dict = {"maintain_order": "left"} if event_order.enabled() else {}
+    out = out.join(lk, on="game_id", how="left", **keep_order)
     hit = need & pl.col("_inj_gs").is_not_null()
     n_games = out.filter(hit)["game_id"].n_unique()
     if n_games:

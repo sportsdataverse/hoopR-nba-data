@@ -33,12 +33,27 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
+# The Python build publishes every dataset this script writes. Without
+# SDV_R_UPLOAD_PBP=1 a manual R run neither uploads nor writes them into the tree
+# (sdv_commit_push would commit an R array-order file over the Python one).
+r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
+  cli::cli_alert_warning(
+    "SDV_R_UPLOAD_PBP is set to '{Sys.getenv('SDV_R_UPLOAD_PBP')}': only '1' enables the R upload and writes"
+  )
+}
+# The initial upstream schedule (only game_json is read from it). With the gate off it is kept outside the
+# committed tree, so sdv_commit_push does not replace the Python-built, stamped schedule with it; scripts
+# 02 and 03 read it from the same place.
+sched_dir <- if (r_upload_pbp) "nba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "nba", "schedules")
 years_vec <- opt$s:opt$e
 # --- compile into player_box_{year}.parquet ---------
 
 nba_player_box_games <- function(y) {
   espn_df <- data.frame()
-  sched <- readRDS(paste0("nba/schedules/rds/nba_schedule_", y, ".rds"))
+  sched_file <- file.path(sched_dir, "rds", paste0("nba_schedule_", y, ".rds"))
+  if (!file.exists(sched_file)) sched_file <- paste0("nba/schedules/rds/nba_schedule_", y, ".rds")
+  sched <- readRDS(sched_file)
 
   season_player_box_list <- sched %>%
     dplyr::filter(.data$game_json == TRUE) %>%
@@ -66,10 +81,16 @@ nba_player_box_games <- function(y) {
       .options = furrr::furrr_options(seed = TRUE)
     )
 
-    cli::cli_progress_step(
-      msg = "Updating {y} ESPN NBA Player Boxscores GitHub Release",
-      msg_done = "Updated {y} ESPN NBA Player Boxscores GitHub Release!"
-    )
+    if (r_upload_pbp) {
+      cli::cli_progress_step(
+        msg = "Updating {y} ESPN NBA Player Boxscores GitHub Release",
+        msg_done = "Updated {y} ESPN NBA Player Boxscores GitHub Release!"
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Skipped the {y} ESPN NBA Player Boxscores GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)"
+      )
+    }
   }
   if (nrow(espn_df) > 1) {
     espn_df <- espn_df %>%
@@ -88,41 +109,49 @@ nba_player_box_games <- function(y) {
     # ifelse(!dir.exists(file.path("nba/player_box/csv")), dir.create(file.path("nba/player_box/csv")), FALSE)
     # data.table::fwrite(espn_df, file = paste0("nba/player_box/csv/player_box_", y, ".csv.gz"))
 
-    ifelse(
-      !dir.exists(file.path("nba/player_box/rds")),
-      dir.create(file.path("nba/player_box/rds")),
-      FALSE
-    )
-    saveRDS(espn_df, glue::glue("nba/player_box/rds/player_box_{y}.rds"))
+    if (r_upload_pbp) {
+      ifelse(
+        !dir.exists(file.path("nba/player_box/rds")),
+        dir.create(file.path("nba/player_box/rds")),
+        FALSE
+      )
+      saveRDS(espn_df, glue::glue("nba/player_box/rds/player_box_{y}.rds"))
 
-    ifelse(
-      !dir.exists(file.path("nba/player_box/parquet")),
-      dir.create(file.path("nba/player_box/parquet")),
-      FALSE
-    )
-    arrow::write_parquet(
-      espn_df,
-      glue::glue("nba/player_box/parquet/player_box_{y}.parquet")
-    )
+      ifelse(
+        !dir.exists(file.path("nba/player_box/parquet")),
+        dir.create(file.path("nba/player_box/parquet")),
+        FALSE
+      )
+      arrow::write_parquet(
+        espn_df,
+        glue::glue("nba/player_box/parquet/player_box_{y}.parquet")
+      )
+    }
 
-    retry_rate <- purrr::rate_backoff(
-      pause_base = 1,
-      pause_min = 60,
-      max_times = 10
-    )
-    purrr::insistently(
-      sportsdataversedata::sportsdataverse_save,
-      rate = retry_rate,
-      quiet = FALSE
-    )(
-      data_frame = espn_df,
-      file_name = glue::glue("player_box_{y}"),
-      sportsdataverse_type = "player boxscores data",
-      release_tag = "espn_nba_player_boxscores",
-      pkg_function = "hoopR::load_nba_player_box()",
-      file_types = c("rds", "csv", "parquet"),
-      .token = Sys.getenv("GITHUB_PAT")
-    )
+    if (r_upload_pbp) {
+      retry_rate <- purrr::rate_backoff(
+        pause_base = 1,
+        pause_min = 60,
+        max_times = 10
+      )
+      purrr::insistently(
+        sportsdataversedata::sportsdataverse_save,
+        rate = retry_rate,
+        quiet = FALSE
+      )(
+        data_frame = espn_df,
+        file_name = glue::glue("player_box_{y}"),
+        sportsdataverse_type = "player boxscores data",
+        release_tag = "espn_nba_player_boxscores",
+        pkg_function = "hoopR::load_nba_player_box()",
+        file_types = c("rds", "csv", "parquet"),
+        .token = Sys.getenv("GITHUB_PAT")
+      )
+    } else {
+      cli::cli_alert_warning(
+        "Not uploading player_box_{y} to espn_nba_player_boxscores: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+      )
+    }
   }
 
   sched <- sched %>%
@@ -185,31 +214,44 @@ nba_player_box_games <- function(y) {
       Sys.time()
     )
 
-  retry_rate <- purrr::rate_backoff(
-    pause_base = 1,
-    pause_min = 60,
-    max_times = 10
-  )
-  purrr::insistently(
-    sportsdataversedata::sportsdataverse_save,
-    rate = retry_rate,
-    quiet = FALSE
-  )(
-    data_frame = final_sched,
-    file_name = glue::glue("nba_schedule_{y}"),
-    sportsdataverse_type = "schedule data",
-    release_tag = "espn_nba_schedules",
-    pkg_function = "hoopR::load_nba_schedule()",
-    file_types = c("rds", "csv", "parquet"),
-    .token = Sys.getenv("GITHUB_PAT")
-  )
+  if (r_upload_pbp) {
+    retry_rate <- purrr::rate_backoff(
+      pause_base = 1,
+      pause_min = 60,
+      max_times = 10
+    )
+    purrr::insistently(
+      sportsdataversedata::sportsdataverse_save,
+      rate = retry_rate,
+      quiet = FALSE
+    )(
+      data_frame = final_sched,
+      file_name = glue::glue("nba_schedule_{y}"),
+      sportsdataverse_type = "schedule data",
+      release_tag = "espn_nba_schedules",
+      pkg_function = "hoopR::load_nba_schedule()",
+      file_types = c("rds", "csv", "parquet"),
+      .token = Sys.getenv("GITHUB_PAT")
+    )
+  } else {
+    cli::cli_alert_warning(
+      "Not uploading nba_schedule_{y} to espn_nba_schedules: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+    )
+  }
 
   # data.table::fwrite(final_sched, paste0("nba/schedules/csv/nba_schedule_", y, ".csv"))
-  saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
-  arrow::write_parquet(
-    final_sched,
-    glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
-  )
+  if (r_upload_pbp) {
+    dir.create(file.path("nba", "schedules", "rds"), recursive = TRUE, showWarnings = FALSE)
+    saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
+    arrow::write_parquet(
+      final_sched,
+      glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
+    )
+  } else {
+    cli::cli_alert_warning(
+      "Not writing the stamped nba_schedule_{y}: it carries R's pbp and box flags and the Python build publishes the schedule; set SDV_R_UPLOAD_PBP=1 to write it from R"
+    )
+  }
   rm(sched)
   rm(final_sched)
 
@@ -276,44 +318,56 @@ sched_g <- sched_g %>%
 final_sched <- sched_g %>%
   dplyr::arrange(dplyr::desc(.data$date))
 
-retry_rate <- purrr::rate_backoff(
-  pause_base = 1,
-  pause_min = 60,
-  max_times = 10
-)
-purrr::insistently(
-  sportsdataversedata::sportsdataverse_save,
-  rate = retry_rate,
-  quiet = FALSE
-)(
-  data_frame = final_sched,
-  file_name = glue::glue("nba_schedule_master"),
-  sportsdataverse_type = "schedule data",
-  release_tag = "espn_nba_schedules",
-  pkg_function = "hoopR::load_nba_schedule()",
-  file_types = c("rds", "csv", "parquet"),
-  .token = Sys.getenv("GITHUB_PAT")
-)
+if (r_upload_pbp) {
+  retry_rate <- purrr::rate_backoff(
+    pause_base = 1,
+    pause_min = 60,
+    max_times = 10
+  )
+  purrr::insistently(
+    sportsdataversedata::sportsdataverse_save,
+    rate = retry_rate,
+    quiet = FALSE
+  )(
+    data_frame = final_sched,
+    file_name = glue::glue("nba_schedule_master"),
+    sportsdataverse_type = "schedule data",
+    release_tag = "espn_nba_schedules",
+    pkg_function = "hoopR::load_nba_schedule()",
+    file_types = c("rds", "csv", "parquet"),
+    .token = Sys.getenv("GITHUB_PAT")
+  )
+} else {
+  cli::cli_alert_warning(
+    "Not uploading nba_schedule_master to espn_nba_schedules: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+  )
+}
 
-retry_rate <- purrr::rate_backoff(
-  pause_base = 1,
-  pause_min = 60,
-  max_times = 10
-)
-purrr::insistently(
-  sportsdataversedata::sportsdataverse_save,
-  rate = retry_rate,
-  quiet = FALSE
-)(
-  data_frame = final_sched %>%
-    dplyr::filter(.data$PBP == TRUE),
-  file_name = glue::glue("nba_games_in_data_repo"),
-  sportsdataverse_type = "schedule data",
-  release_tag = "espn_nba_schedules",
-  pkg_function = "hoopR::load_nba_schedule()",
-  file_types = c("rds", "csv", "parquet"),
-  .token = Sys.getenv("GITHUB_PAT")
-)
+if (r_upload_pbp) {
+  retry_rate <- purrr::rate_backoff(
+    pause_base = 1,
+    pause_min = 60,
+    max_times = 10
+  )
+  purrr::insistently(
+    sportsdataversedata::sportsdataverse_save,
+    rate = retry_rate,
+    quiet = FALSE
+  )(
+    data_frame = final_sched %>%
+      dplyr::filter(.data$PBP == TRUE),
+    file_name = glue::glue("nba_games_in_data_repo"),
+    sportsdataverse_type = "schedule data",
+    release_tag = "espn_nba_schedules",
+    pkg_function = "hoopR::load_nba_schedule()",
+    file_types = c("rds", "csv", "parquet"),
+    .token = Sys.getenv("GITHUB_PAT")
+  )
+} else {
+  cli::cli_alert_warning(
+    "Not uploading nba_games_in_data_repo to espn_nba_schedules: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+  )
+}
 
 # data.table::fwrite(sched_g %>%
 #                      dplyr::arrange(dplyr::desc(.data$date)), "nba/nba_schedule_master.csv")

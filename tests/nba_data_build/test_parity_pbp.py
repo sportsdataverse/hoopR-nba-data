@@ -16,6 +16,7 @@ the raw repo may have been re-scraped since the R oracle was compiled.
 
 import polars as pl
 import pytest
+from nba_data_build import event_order
 from nba_data_build.reshapers import second_chance_columns
 
 from tests.nba_data_build._parity_helpers import assert_parquet_parity
@@ -30,7 +31,10 @@ NAME_COLS = ("athlete_name_1", "athlete_name_2", "athlete_name_3")
 SCORE_COLS = ("home_score", "away_score")
 # sportsdataverse-py #1412: the second-chance play flags the pbp build appends (test_second_chance.py
 # checks their values against a hand count).
-ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"])
+# sportsdataverse-py #1491: with SDV_PBP_EVENT_ORDER=1 the build places the rows by the v3 event order
+# and appends these five (test_event_order.py checks the order); without it the build carries none.
+ORDER_COLS = ("order_index", "order_repair", "order_source", "v3_game_id", "v3_action_number")
+ADDITIVE_COLS = (*NAME_COLS, "score_source", *second_chance_columns()["pbp"], *ORDER_COLS)
 
 
 @pytest.mark.xfail(
@@ -51,7 +55,9 @@ def test_pbp_parity_full_2025(built_base):
         f"athlete_name_1 resolved on {matched}/{has_id.height} id-bearing rows"
     )
     oracle = oracle_path("pbp", "play_by_play")
-    sample = [c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS and c not in SCORE_COLS]
+    sample = [
+        c for c in pl.read_parquet_schema(str(oracle)) if c not in KEYS and c not in SCORE_COLS
+    ]
     for c in SCORE_COLS:  # left the value comparison; keep the dtype contract
         assert py.schema[c] == pl.read_parquet_schema(str(oracle))[c], c
     assert_parquet_parity(
@@ -74,4 +80,8 @@ def test_pbp_row_and_column_count_match_oracle(built_base):
     py = pl.read_parquet(built_base / "pbp" / "parquet" / "play_by_play_2025.parquet")
     r = pl.read_parquet(oracle_path("pbp", "play_by_play"))
     assert py.shape[0] == r.shape[0]
-    assert set(py.columns) == set(r.columns) | {"score_source", *second_chance_columns()["pbp"]}
+    order = set(ORDER_COLS) if event_order.enabled() else set()
+    assert (
+        set(py.columns)
+        == set(r.columns) | {"score_source", *second_chance_columns()["pbp"]} | order
+    )
