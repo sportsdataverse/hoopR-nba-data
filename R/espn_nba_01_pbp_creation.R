@@ -398,39 +398,43 @@ nba_pbp_games <- function(y) {
         Sys.time()
       )
 
-    ifelse(
-      !dir.exists(file.path("nba/pbp")),
-      dir.create(file.path("nba/pbp")),
-      FALSE
-    )
-    # ifelse(!dir.exists(file.path("nba/pbp/csv")), dir.create(file.path("nba/pbp/csv")), FALSE)
-    # data.table::fwrite(espn_df, file = paste0("nba/pbp/csv/play_by_play_", y, ".csv.gz"))
-
-    ifelse(
-      !dir.exists(file.path("nba/pbp/rds")),
-      dir.create(file.path("nba/pbp/rds")),
-      FALSE
-    )
-    saveRDS(espn_df, glue::glue("nba/pbp/rds/play_by_play_{y}.rds"))
-
-    ifelse(
-      !dir.exists(file.path("nba/pbp/parquet")),
-      dir.create(file.path("nba/pbp/parquet")),
-      FALSE
-    )
-    arrow::write_parquet(
-      espn_df,
-      paste0("nba/pbp/parquet/play_by_play_", y, ".parquet")
-    )
-
     # The Python build (python/nba_data_build) is the espn_nba_pbp and espn_nba_shots
-    # publisher. This R rollback path writes the local files but uploads the pbp, and
-    # the shots derived from it below, only with SDV_R_UPLOAD_PBP=1, so a manual R run
-    # cannot put R's array-order pbp or shots over the Python releases.
+    # publisher. Without SDV_R_UPLOAD_PBP=1 this R rollback path neither uploads nor writes the pbp or
+    # the shots derived from it below (a committed R array-order file under nba/ would be
+    # picked up by sdv_commit_push). The in-memory frame still feeds the shots step.
+    # --no_upload is a local dry run, so it still writes.
     r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+    r_write <- r_upload_pbp || isTRUE(opt$no_upload)
+    if (r_write) {
+      ifelse(
+        !dir.exists(file.path("nba/pbp")),
+        dir.create(file.path("nba/pbp")),
+        FALSE
+      )
+      # ifelse(!dir.exists(file.path("nba/pbp/csv")), dir.create(file.path("nba/pbp/csv")), FALSE)
+      # data.table::fwrite(espn_df, file = paste0("nba/pbp/csv/play_by_play_", y, ".csv.gz"))
+
+      ifelse(
+        !dir.exists(file.path("nba/pbp/rds")),
+        dir.create(file.path("nba/pbp/rds")),
+        FALSE
+      )
+      saveRDS(espn_df, glue::glue("nba/pbp/rds/play_by_play_{y}.rds"))
+
+      ifelse(
+        !dir.exists(file.path("nba/pbp/parquet")),
+        dir.create(file.path("nba/pbp/parquet")),
+        FALSE
+      )
+      arrow::write_parquet(
+        espn_df,
+        paste0("nba/pbp/parquet/play_by_play_", y, ".parquet")
+      )
+    }
+
     if (!opt$no_upload && !r_upload_pbp) {
       cli::cli_alert_warning(
-        "Not uploading play_by_play_{y} to espn_nba_pbp: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+        "Not uploading or writing play_by_play_{y} (espn_nba_pbp): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
       )
     }
     if (!opt$no_upload && r_upload_pbp) {
@@ -506,11 +510,13 @@ nba_pbp_games <- function(y) {
           Sys.time()
         )
 
-      ifelse(!dir.exists(file.path("nba/shots")), dir.create(file.path("nba/shots")), FALSE)
-      ifelse(!dir.exists(file.path("nba/shots/rds")), dir.create(file.path("nba/shots/rds")), FALSE)
-      ifelse(!dir.exists(file.path("nba/shots/parquet")), dir.create(file.path("nba/shots/parquet")), FALSE)
-      saveRDS(shots_df, glue::glue("nba/shots/rds/shots_{y}.rds"))
-      arrow::write_parquet(shots_df, glue::glue("nba/shots/parquet/shots_{y}.parquet"))
+      if (r_write) {
+        ifelse(!dir.exists(file.path("nba/shots")), dir.create(file.path("nba/shots")), FALSE)
+        ifelse(!dir.exists(file.path("nba/shots/rds")), dir.create(file.path("nba/shots/rds")), FALSE)
+        ifelse(!dir.exists(file.path("nba/shots/parquet")), dir.create(file.path("nba/shots/parquet")), FALSE)
+        saveRDS(shots_df, glue::glue("nba/shots/rds/shots_{y}.rds"))
+        arrow::write_parquet(shots_df, glue::glue("nba/shots/parquet/shots_{y}.parquet"))
+      }
 
       cli::cli_progress_step(
         msg = "Updating {y} ESPN NBA Shots GitHub Release",
@@ -519,7 +525,7 @@ nba_pbp_games <- function(y) {
 
       if (!opt$no_upload && !r_upload_pbp) {
         cli::cli_alert_warning(
-          "Not uploading shots_{y} to espn_nba_shots: the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
+          "Not uploading or writing shots_{y} (espn_nba_shots): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
         )
       }
       if (!opt$no_upload && r_upload_pbp) {
