@@ -619,6 +619,7 @@ nba_pbp_games <- function(y) {
 
   # data.table::fwrite(final_sched, paste0("nba/schedules/csv/nba_schedule_", y, ".csv"))
   if (r_write) {
+    dir.create(file.path("nba", "schedules", "rds"), recursive = TRUE, showWarnings = FALSE)
     saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
     arrow::write_parquet(
       final_sched,
