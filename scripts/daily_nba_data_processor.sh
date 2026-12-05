@@ -209,7 +209,9 @@ do
                 rc=$?
                 echo "::warning ::nba_data_build $ds for season $i exited with code $rc"
                 SEASON_RC=$rc
-                if [ "$ds" = "pbp" ]; then PBP_FAILED=1; discard_local_pbp nba/pbp; fi
+                # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
+                # that pbp is out, so keep its local files and let the datasets that read it run
+                if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp nba/pbp; fi
             }
             echo "::endgroup::"
         }

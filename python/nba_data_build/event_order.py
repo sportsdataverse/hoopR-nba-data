@@ -7,8 +7,9 @@ order-dependent step after it follows that order: the athlete-name join keeps th
 resequencing repair (#146) keeps ``game_play_number`` as ESPN's array position and rewrites
 ``order_index`` to the new position, and the second-chance flags count in ``order_index`` order.
 
-Unset (or any other value), every one of those steps runs exactly as it did before the switch existed,
-so a merged lock bump changes nothing the scheduled daily publishes until the owner turns it on.
+Unset (or any other value), every one of those steps runs exactly as it did before the switch existed.
+That covers the event-order branches only: the lock bump itself still brings sportsdataverse-py's other
+changes (the second-chance possession end of #1430 / #1431 changes a few team_box / player_box rows).
 """
 
 from __future__ import annotations
