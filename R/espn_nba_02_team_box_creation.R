@@ -37,6 +37,11 @@ options(scipen = 999)
 # SDV_R_UPLOAD_PBP=1 a manual R run neither uploads nor writes them into the tree
 # (sdv_commit_push would commit an R array-order file over the Python one).
 r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
+  cli::cli_alert_warning(
+    "SDV_R_UPLOAD_PBP is set to '{Sys.getenv('SDV_R_UPLOAD_PBP')}': only '1' enables the R upload and writes"
+  )
+}
 years_vec <- opt$s:opt$e
 
 # --- hoopR#164 team-box repair --------------------------------------------
@@ -173,8 +178,8 @@ nba_team_box_games <- function(y) {
     }
 
     cli::cli_progress_step(
-      msg = "Updating {y} ESPN NBA Team Boxscores GitHub Release",
-      msg_done = "Updated {y} ESPN NBA Team Boxscores GitHub Release!"
+      msg = if (r_upload_pbp) "Updating {y} ESPN NBA Team Boxscores GitHub Release" else "Skipping the {y} ESPN NBA Team Boxscores GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)",
+      msg_done = if (r_upload_pbp) "Updated {y} ESPN NBA Team Boxscores GitHub Release!" else "Skipped the {y} ESPN NBA Team Boxscores GitHub Release upload"
     )
   }
   if (nrow(espn_df) > 0) {
@@ -300,11 +305,13 @@ nba_team_box_games <- function(y) {
     )
 
   # data.table::fwrite(final_sched, paste0("nba/schedules/csv/nba_schedule_", y, ".csv"))
-  saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
-  arrow::write_parquet(
-    final_sched,
-    glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
-  )
+  if (r_upload_pbp) {
+    saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
+    arrow::write_parquet(
+      final_sched,
+      glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
+    )
+  }
   rm(sched)
   rm(final_sched)
   rm(espn_df)

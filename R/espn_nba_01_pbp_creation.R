@@ -39,6 +39,16 @@ option_list <- list(
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
+# The Python build publishes every dataset this script writes. Without SDV_R_UPLOAD_PBP=1 a
+# manual R run neither uploads nor writes them into the tree (sdv_commit_push would commit an R
+# array-order file over the Python one). --no_upload is a local dry run, so it still writes.
+r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
+r_write <- r_upload_pbp || isTRUE(opt$no_upload)
+if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
+  cli::cli_alert_warning(
+    "SDV_R_UPLOAD_PBP is set to '{Sys.getenv('SDV_R_UPLOAD_PBP')}': only '1' enables the R upload and writes"
+  )
+}
 years_vec <- opt$s:opt$e
 
 # Optional local checkout of hoopR-nba-raw (env HOOPR_NBA_RAW_DIR). When set,
@@ -385,8 +395,8 @@ nba_pbp_games <- function(y) {
     }
 
     cli::cli_progress_step(
-      msg = "Updating {y} ESPN NBA PBP GitHub Release",
-      msg_done = "Updated {y} ESPN NBA PBP GitHub Release!"
+      msg = if (r_upload_pbp) "Updating {y} ESPN NBA PBP GitHub Release" else "Skipping the {y} ESPN NBA PBP GitHub Release upload (SDV_R_UPLOAD_PBP is not 1)",
+      msg_done = if (r_upload_pbp) "Updated {y} ESPN NBA PBP GitHub Release!" else "Skipped the {y} ESPN NBA PBP GitHub Release upload"
     )
   }
   if (nrow(espn_df) > 1) {
@@ -403,8 +413,6 @@ nba_pbp_games <- function(y) {
     # the shots derived from it below (a committed R array-order file under nba/ would be
     # picked up by sdv_commit_push). The in-memory frame still feeds the shots step.
     # --no_upload is a local dry run, so it still writes.
-    r_upload_pbp <- identical(Sys.getenv("SDV_R_UPLOAD_PBP"), "1")
-    r_write <- r_upload_pbp || isTRUE(opt$no_upload)
     if (r_write) {
       ifelse(
         !dir.exists(file.path("nba/pbp")),
@@ -458,92 +466,93 @@ nba_pbp_games <- function(y) {
       )
     }
 
-    # --- Shots extraction (derived from in-memory PBP frame; no extra HTTP) ---
-    shots_df <- espn_df %>%
-      dplyr::filter(.data$shooting_play == TRUE) %>%
-      dplyr::mutate(
-        team_name = ifelse(
-          .data$team_id == .data$home_team_id,
-          .data$home_team_name,
-          .data$away_team_name
-        ),
-        team_mascot = ifelse(
-          .data$team_id == .data$home_team_id,
-          .data$home_team_mascot,
-          .data$away_team_mascot
-        ),
-        team_abbrev = ifelse(
-          .data$team_id == .data$home_team_id,
-          .data$home_team_abbrev,
-          .data$away_team_abbrev
-        )
-      ) %>%
-      dplyr::select(
-        dplyr::any_of(c(
-          "game_id",
-          "season",
-          "period_number",
-          "clock_display_value",
-          "team_id",
-          "athlete_id_1",
-          "athlete_id_2",
-          "type_id",
-          "type_text",
-          "scoring_play",
-          "score_value",
-          "coordinate_x",
-          "coordinate_y",
-          "coordinate_x_raw",
-          "coordinate_y_raw",
-          "athlete_name_1",
-          "athlete_name_2",
-          "team_name",
-          "team_mascot",
-          "team_abbrev"
-        ))
-      )
-
-    if (nrow(shots_df) > 0) {
-      shots_df <- shots_df %>%
-        hoopR:::make_hoopR_data(
-          "ESPN NBA Shots from hoopR data repository",
-          Sys.time()
+    # Shots are derived from the in-memory pbp frame and only ever written or uploaded, so
+    # they are not built at all when the gate is off.
+    if (r_write) {
+      # --- Shots extraction (derived from in-memory PBP frame; no extra HTTP) ---
+      shots_df <- espn_df %>%
+        dplyr::filter(.data$shooting_play == TRUE) %>%
+        dplyr::mutate(
+          team_name = ifelse(
+            .data$team_id == .data$home_team_id,
+            .data$home_team_name,
+            .data$away_team_name
+          ),
+          team_mascot = ifelse(
+            .data$team_id == .data$home_team_id,
+            .data$home_team_mascot,
+            .data$away_team_mascot
+          ),
+          team_abbrev = ifelse(
+            .data$team_id == .data$home_team_id,
+            .data$home_team_abbrev,
+            .data$away_team_abbrev
+          )
+        ) %>%
+        dplyr::select(
+          dplyr::any_of(c(
+            "game_id",
+            "season",
+            "period_number",
+            "clock_display_value",
+            "team_id",
+            "athlete_id_1",
+            "athlete_id_2",
+            "type_id",
+            "type_text",
+            "scoring_play",
+            "score_value",
+            "coordinate_x",
+            "coordinate_y",
+            "coordinate_x_raw",
+            "coordinate_y_raw",
+            "athlete_name_1",
+            "athlete_name_2",
+            "team_name",
+            "team_mascot",
+            "team_abbrev"
+          ))
         )
 
-      if (r_write) {
+      if (nrow(shots_df) > 0) {
+        shots_df <- shots_df %>%
+          hoopR:::make_hoopR_data(
+            "ESPN NBA Shots from hoopR data repository",
+            Sys.time()
+          )
+
         ifelse(!dir.exists(file.path("nba/shots")), dir.create(file.path("nba/shots")), FALSE)
         ifelse(!dir.exists(file.path("nba/shots/rds")), dir.create(file.path("nba/shots/rds")), FALSE)
         ifelse(!dir.exists(file.path("nba/shots/parquet")), dir.create(file.path("nba/shots/parquet")), FALSE)
         saveRDS(shots_df, glue::glue("nba/shots/rds/shots_{y}.rds"))
         arrow::write_parquet(shots_df, glue::glue("nba/shots/parquet/shots_{y}.parquet"))
-      }
 
-      cli::cli_progress_step(
-        msg = "Updating {y} ESPN NBA Shots GitHub Release",
-        msg_done = "Updated {y} ESPN NBA Shots GitHub Release!"
+        cli::cli_progress_step(
+          msg = "Updating {y} ESPN NBA Shots GitHub Release",
+          msg_done = "Updated {y} ESPN NBA Shots GitHub Release!"
+        )
+
+        if (!opt$no_upload && r_upload_pbp) {
+          shots_retry_rate <- purrr::rate_backoff(pause_base = 1, pause_min = 1, max_times = 5)
+          purrr::insistently(
+            sportsdataversedata::sportsdataverse_save,
+            rate = shots_retry_rate,
+            quiet = FALSE
+          )(
+            data_frame = shots_df,
+            file_name = glue::glue("shots_{y}"),
+            sportsdataverse_type = "shots data",
+            release_tag = "espn_nba_shots",
+            pkg_function = "hoopR::load_nba_pbp()",
+            file_types = c("rds", "csv", "parquet"),
+            .token = Sys.getenv("GITHUB_PAT")
+          )
+        }
+      }
+    } else {
+      cli::cli_alert_warning(
+        "Not building, uploading or writing shots_{y} (espn_nba_shots): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
       )
-
-      if (!opt$no_upload && !r_upload_pbp) {
-        cli::cli_alert_warning(
-          "Not uploading or writing shots_{y} (espn_nba_shots): the Python build publishes it; set SDV_R_UPLOAD_PBP=1 to upload from R"
-        )
-      }
-      if (!opt$no_upload && r_upload_pbp) {
-        shots_retry_rate <- purrr::rate_backoff(pause_base = 1, pause_min = 1, max_times = 5)
-        purrr::insistently(
-          sportsdataversedata::sportsdataverse_save,
-          rate = shots_retry_rate,
-          quiet = FALSE
-        )(
-          data_frame = shots_df,
-          file_name = glue::glue("shots_{y}"),
-          sportsdataverse_type = "shots data",
-          release_tag = "espn_nba_shots",
-          pkg_function = "hoopR::load_nba_pbp()",
-          file_types = c("rds", "csv", "parquet"),
-          .token = Sys.getenv("GITHUB_PAT")
-        )
-      }
     }
   }
 
@@ -604,11 +613,13 @@ nba_pbp_games <- function(y) {
     )
 
   # data.table::fwrite(final_sched, paste0("nba/schedules/csv/nba_schedule_", y, ".csv"))
-  saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
-  arrow::write_parquet(
-    final_sched,
-    glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
-  )
+  if (r_write) {
+    saveRDS(final_sched, glue::glue("nba/schedules/rds/nba_schedule_{y}.rds"))
+    arrow::write_parquet(
+      final_sched,
+      glue::glue("nba/schedules/parquet/nba_schedule_{y}.parquet")
+    )
+  }
   rm(sched)
   rm(final_sched)
   rm(espn_df)
