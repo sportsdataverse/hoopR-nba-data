@@ -24,4 +24,4 @@ season,row_count,generated_at_utc,source_endpoint
 2024,1398,2026-12-06 00:58:12 UTC,hoopR::nba_schedule_crosswalk()
 2025,1405,2026-12-06 00:58:39 UTC,hoopR::nba_schedule_crosswalk()
 2026,1415,2026-12-06 00:59:15 UTC,hoopR::nba_schedule_crosswalk()
-2027,1230,2026-12-06 00:59:38 UTC,hoopR::nba_schedule_crosswalk()
+2027,1232,2026-12-06 16:31:26 UTC,hoopR::nba_schedule_crosswalk()
