@@ -258,6 +258,23 @@ do
             done
         fi
 
+        # Stale-schedule gate (#39): if the raw schedules scrape failed upstream, the
+        # build above republished the old schedule and every step still exited 0.
+        # Fail the season when games tipped off 30h+ ago (one missed daily raw
+        # refresh) but are still "pre". It runs inside the log block so the
+        # ::error line and EXIT code land in the season log and run summary; the
+        # data still commits below. Python mode only: an R run does not write
+        # nba/schedules/parquet unless SDV_R_UPLOAD_PBP=1, so the file there is
+        # not this run's output.
+        if [ "$LANG_MODE" != "R" ]; then
+            echo "::group::freshness $i"
+            ( cd python && uv run python -m nba_data_build.freshness --base ../nba -s "$i" -e "$i" ) || {
+                rc=$?
+                if [ "$SEASON_RC" = "0" ]; then SEASON_RC=$rc; fi
+            }
+            echo "::endgroup::"
+        fi
+
         echo "RSCRIPT_RC=$SEASON_RC" > "/tmp/_rscript_rc_${i}"
         # Grep-able terminal line for the season logfile (scrape-log convention).
         echo "season $i EXIT=$SEASON_RC"
