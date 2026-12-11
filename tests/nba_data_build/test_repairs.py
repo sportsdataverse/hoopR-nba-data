@@ -1,6 +1,7 @@
 """Unit checks for the pbp upstream-defect repairs (hoopR #178 / #146 / #140)."""
 
 import polars as pl
+import pytest
 from nba_data_build.repairs import repair_pbp_season
 
 
@@ -156,3 +157,109 @@ def test_period_repaired_rebuilt_game_400579076(tmp_path):
         assert all(b >= a for a, b in zip(s, s[1:])), c
     assert out["away_score"][i] == out["away_score"][i - 1] + 2
     assert out.select(pl.col("home_score", "away_score").last()).row(0) == (118, 127)
+
+
+def _with_context(g: pl.DataFrame) -> pl.DataFrame:
+    # what pbp_reshaper's enrich_release_pbp adds per game: the roles, the descriptor flags, the possession context
+    from sportsdataverse._basketball_pbp_flags import espn_descriptor_flags
+    from sportsdataverse._basketball_possession_context import espn_possession_context
+    from sportsdataverse._espn_basketball_roles import add_roles
+
+    return espn_possession_context(espn_descriptor_flags(add_roles(g, {})), pro=True)
+
+
+def test_repairs_recount_the_possession_context_of_the_games_they_move(tmp_path):
+    from pathlib import Path
+
+    from nba_data_build import reshapers
+    from sportsdataverse._basketball_possession_context import (
+        ESPN_CONTEXT_SCHEMA,
+        espn_possession_context,
+    )
+
+    fx = Path(__file__).parent / "fixtures"
+    moved = _with_context(pl.read_parquet(fx / "pbp_400579076_prerepair.parquet"))
+    # a well-ordered game the repairs leave alone, with a context value no recount would give
+    kept = _with_context(pl.read_parquet(fx / "second_chance_401703371_pbp.parquet")).with_columns(
+        pl.lit(-7.0)
+        .cast(ESPN_CONTEXT_SCHEMA["seconds_into_possession"])
+        .alias("seconds_into_possession")
+    )
+    cols = [c for c in moved.columns if c in kept.columns]
+    before = pl.concat([kept.select(cols), moved.select(cols)], how="vertical_relaxed")
+    after = repair_pbp_season(before, base=tmp_path)
+    out = reshapers._refresh_possession_context(before, after)
+    ctx = list(ESPN_CONTEXT_SCHEMA)
+    assert out.height == after.height
+    assert out.drop(ctx).equals(
+        after.drop(ctx)
+    )  # only the context columns change, rows keep their order
+    hit = pl.col("game_id") == 400579076
+    want = espn_possession_context(after.filter(hit), pro=True).select(ctx)
+    assert out.filter(hit).select(ctx).equals(want)
+    assert not after.filter(hit).select(ctx).equals(want)  # the stale context really was stale
+    assert out.filter(hit.not_()).equals(after.filter(hit.not_()))
+    assert out.filter(hit.not_())["seconds_into_possession"].unique().to_list() == [-7.0]
+
+
+@pytest.mark.parametrize(
+    "key", ["id", "period_number", "game_play_number", "home_score", "away_score"]
+)
+def test_any_fingerprint_change_recounts_only_that_game(key):
+    from pathlib import Path
+
+    from nba_data_build import reshapers
+    from sportsdataverse._basketball_possession_context import ESPN_CONTEXT_SCHEMA
+
+    fx = Path(__file__).parent / "fixtures"
+    sentinel = (
+        pl.lit(-7.0)
+        .cast(ESPN_CONTEXT_SCHEMA["seconds_into_possession"])
+        .alias("seconds_into_possession")
+    )
+    a = _with_context(pl.read_parquet(fx / "second_chance_401703371_pbp.parquet")).with_columns(
+        sentinel
+    )
+    b = _with_context(pl.read_parquet(fx / "pbp_400579076_prerepair.parquet")).with_columns(
+        sentinel
+    )
+    cols = [c for c in a.columns if c in b.columns]
+    before = pl.concat([a.select(cols), b.select(cols)], how="vertical_relaxed")
+    # one row of game 401703371 moves on this key alone; game 400579076 is untouched
+    row = 10
+    after = before.with_columns(
+        pl.when(pl.int_range(pl.len()) == row)
+        .then(pl.col(key) + 1)
+        .otherwise(pl.col(key))
+        .alias(key)
+    )
+    out = reshapers._refresh_possession_context(before, after)
+    moved = out.filter(pl.col("game_id") == 401703371)["seconds_into_possession"]
+    assert -7.0 not in moved.to_list()  # recounted
+    assert out.filter(pl.col("game_id") == 400579076).equals(
+        after.filter(pl.col("game_id") == 400579076)
+    )
+    assert out.drop(list(ESPN_CONTEXT_SCHEMA)).equals(after.drop(list(ESPN_CONTEXT_SCHEMA)))
+
+
+def test_refresh_keeps_a_row_without_a_game_id():
+    from pathlib import Path
+
+    from nba_data_build import reshapers
+
+    fx = Path(__file__).parent / "fixtures"
+    g = _with_context(pl.read_parquet(fx / "pbp_400579076_prerepair.parquet"))
+    before = g.with_columns(
+        pl.when(pl.int_range(pl.len()) == 0)
+        .then(None)
+        .otherwise(pl.col("game_id"))
+        .alias("game_id")
+    )
+    after = before.with_columns(
+        pl.when(pl.int_range(pl.len()) == 5)
+        .then(pl.col("home_score") + 1)
+        .otherwise(pl.col("home_score"))
+    )
+    out = reshapers._refresh_possession_context(before, after)
+    assert out.height == after.height
+    assert out["game_id"].null_count() == 1

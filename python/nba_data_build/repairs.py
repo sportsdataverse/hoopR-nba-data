@@ -344,9 +344,9 @@ def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
         )
         .with_columns(pl.col("game_id").cast(out.schema["game_id"], strict=False))
     )
-    # the placed order is the row order: with the event-order switch on, the join must not move a row
-    keep_order: dict = {"maintain_order": "left"} if event_order.enabled() else {}
-    out = out.join(lk, on="game_id", how="left", **keep_order)
+    # the row order is the play order (and, switch on, the placed order), and the possession-context refresh
+    # compares rows by position: the join must not move a row
+    out = out.join(lk, on="game_id", how="left", maintain_order="left")
     hit = need & pl.col("_inj_gs").is_not_null()
     n_games = out.filter(hit)["game_id"].n_unique()
     if n_games:

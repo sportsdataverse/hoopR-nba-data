@@ -26,6 +26,10 @@ import os
 from pathlib import Path
 
 import polars as pl
+from sportsdataverse._basketball_possession_context import (
+    ESPN_CONTEXT_SCHEMA,
+    espn_possession_context,
+)
 from sportsdataverse._espn_basketball_pbp import enrich_release_pbp
 from sportsdataverse.nba import (
     helper_nba_play_by_play,
@@ -913,11 +917,67 @@ def pbp_season_postprocess(out: pl.DataFrame, *, base: str | Path = "nba") -> pl
     """espn_nba_01: a season whose payload union lacks ``type_abbreviation``
     ships it as an all-null String column appended at the end. Then the
     upstream-defect repairs (period sanity #178, resequencing #146, closing
-    spread injection #140) run -- see ``nba_data_build.repairs`` -- and the
-    second-chance play flags are counted on the repaired plays."""
+    spread injection #140) run -- see ``nba_data_build.repairs`` --, the
+    possession context of the games they move is recounted on the repaired
+    rows (:func:`_refresh_possession_context`), and the second-chance play
+    flags are counted on the repaired plays."""
     if "type_abbreviation" not in out.columns and out.width > 1:
         out = out.with_columns(pl.lit(None, dtype=pl.Utf8).alias("type_abbreviation"))
-    return pbp_with_second_chance(repairs.repair_pbp_season(out, base=base))
+    return pbp_with_second_chance(
+        _refresh_possession_context(out, repairs.repair_pbp_season(out, base=base))
+    )
+
+
+#: The row index the refresh keeps order by (sdv-py's context numbers rows in its own ``_row``).
+_CTX_ROW = "__nba_ctx_row"
+#: What the repairs move and the context reads: row identity and order, the period, the rebuilt scores. A game
+#: whose rows differ on any of these after ``repair_pbp_season`` gets its possession context recomputed. (The
+#: repairs never touch ``start_quarter_seconds_remaining``, the context's clock, nor does the context read the
+#: spreads the injection fills.)
+_REPAIR_FINGERPRINT = (
+    "id",
+    "period_number",
+    "game_play_number",
+    "order_index",
+    "home_score",
+    "away_score",
+)
+
+
+def _refresh_possession_context(before: pl.DataFrame, after: pl.DataFrame) -> pl.DataFrame:
+    """``after`` with sdv-py's possession context recomputed on the games the repairs changed.
+
+    ``pbp_reshaper`` adds the context per game (``enrich_release_pbp``), before the season repairs run. A game
+    ``repair_pbp_season`` re-periods or resequences then carries context counted in its old order
+    (``possession_start_type``, ``seconds_into_possession``, ``is_putback``, ``is_clutch``, ...), so those games
+    are recounted on their final rows. Every other game, and the row order, is unchanged.
+    """
+    ctx = [c for c in ESPN_CONTEXT_SCHEMA if c in after.columns]
+    keys = [c for c in _REPAIR_FINGERPRINT if c in before.columns and c in after.columns]
+    if not ctx or "game_id" not in after.columns or not keys:
+        return after
+    if before.height != after.height:
+        # every repair keeps the row count today; a future one that does not must not ship stale context quietly
+        log.warning(
+            "pbp repairs changed the row count (%d -> %d): possession context not recounted",
+            before.height,
+            after.height,
+        )
+        return after
+    moved = pl.any_horizontal(pl.col(c).ne_missing(pl.col(f"{c}__before")) for c in keys)
+    diff = after.select("game_id", *keys).hstack(
+        before.select(pl.col(keys).name.suffix("__before"))
+    )
+    games = diff.filter(moved)["game_id"].unique()
+    if games.is_empty():
+        return after
+    rows = after.with_row_index(_CTX_ROW)
+    # a row without a game_id is never a moved game's (is_in alone gives null there, and filter drops it)
+    hit = pl.col("game_id").is_in(games.implode()).fill_null(False)
+    fresh = (
+        espn_possession_context(rows.filter(hit), pro=True).select(rows.columns).cast(rows.schema)
+    )
+    return pl.concat([rows.filter(hit.not_()), fresh]).sort(_CTX_ROW).drop(_CTX_ROW)
 
 
 def team_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "nba") -> pl.DataFrame:
