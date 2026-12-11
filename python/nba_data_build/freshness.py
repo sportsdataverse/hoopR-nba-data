@@ -5,7 +5,7 @@ scoreboard answered HTTP 403 to the hoopR-nba-raw droplet, so its schedules scra
 died (``!!! SCRAPER FAILED (rc=1): schedules``). The raw run still committed and pushed
 the datasets that did scrape, that push dispatched this build, and this build rebuilt
 the same stale schedule -- every game from 2026-12-02 on stayed ``STATUS_SCHEDULED``,
-so pbp/boxes never picked them up -- and finished GREEN for three days. Nothing here
+so pbp/boxes never picked them up -- and finished green on all four runs over Dec 3 and 4. Nothing here
 compared the schedule to the clock.
 
 The check reads the schedule parquet this run just built and fails when a game whose
