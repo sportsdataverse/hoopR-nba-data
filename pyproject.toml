@@ -30,7 +30,7 @@ dev = [
 # #1498), moved to a086acc5 to keep main's release columns (#1524, #1528; additive, they follow
 # order_index). Move the rev deliberately, then check the locked commit; a commit that changes the
 # order needs a re-diff before it publishes.
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "6ea18e6e1bf2c8356656e2198d5fb67c4cd549ec" }
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "f24a908be733e16f1642d6e6d83aa2db457d1a35" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
