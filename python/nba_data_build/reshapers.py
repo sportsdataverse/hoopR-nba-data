@@ -637,7 +637,10 @@ def carry_fox_game_legs(out: pl.DataFrame, archive_root: Path, season: int) -> p
     legs = [c for c in legs if c in prev.columns]
     if not legs:
         return out
-    assert prev.schema["espn_game_id"] == out.schema["espn_game_id"], "espn_game_id dtype mismatch"
+    if prev.schema["espn_game_id"] != out.schema["espn_game_id"]:
+        raise TypeError(
+            f"espn_game_id dtype: committed {prev.schema['espn_game_id']} vs rebuilt {out.schema['espn_game_id']}"
+        )
     prev = (
         prev.filter(pl.col("espn_game_id").is_not_null())
         .unique("espn_game_id", keep="none")  # an ambiguous committed row carries nothing
