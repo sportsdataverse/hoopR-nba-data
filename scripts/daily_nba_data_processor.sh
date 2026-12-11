@@ -277,6 +277,16 @@ do
     sdv_commit_push "NBA Data log update (Start: $i End: $i)" "$LOGFILE" || PUSH_RC=1
     rm -f "$TMPLOG"
 
+    # Stale-schedule gate (#39): if the raw schedules scrape failed upstream, the
+    # build above republished yesterday's schedule and every step still exited 0.
+    # Fail the run when games tipped off hours ago but are still "pre" so the
+    # gap is visible the same day instead of when a user files an issue.
+    if command -v uv >/dev/null 2>&1; then
+        if ! ( cd python && uv run python -m nba_data_build.freshness --base ../nba -s "$i" -e "$i" ); then
+            ANY_FAILED=1
+        fi
+    fi
+
     # Propagate any non-zero exit code so the workflow reports failure.
     # Don't `exit` immediately -- iterate the rest of the requested seasons.
     if [ "${RSCRIPT_RC:-0}" != "0" ]; then
