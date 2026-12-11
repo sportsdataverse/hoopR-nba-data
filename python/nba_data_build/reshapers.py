@@ -582,8 +582,9 @@ def crosswalk_from_archive(
     archive, then calls ``sportsdataverse.nba.nba_crosswalks_from_archive``.
     No live ESPN / stats.nba.com call is made. The team and
     player crosswalks add the live Fox legs (``fox=True``; Fox rosters are today's,
-    so a past season keeps them null). ``stats_root`` defaults to
-    ``$HOOPR_NBA_STATS_RAW_ROOT`` or the sibling checkout.
+    so a past season keeps them null). The schedule crosswalk keeps the committed
+    season's Fox game legs where the rebuild leaves them null (:func:`carry_fox_game_legs`).
+    ``stats_root`` defaults to ``$HOOPR_NBA_STATS_RAW_ROOT`` or the sibling checkout.
     """
     from sportsdataverse.nba import most_recent_nba_season, nba_crosswalks_from_archive
 
@@ -607,6 +608,50 @@ def crosswalk_from_archive(
         from sportsdataverse._crosswalk_alt import with_alt_game_legs
 
         out = with_alt_game_legs("nba", season, out, schedule, rosters, alt_root)
+    if kind == "schedule":
+        out = carry_fox_game_legs(out, root, season)
+    return out
+
+
+#: The schedule crosswalk's Fox legs. Only the live path fills them (``fox_games``, current season
+#: only), so a past-season archive rebuild would null every one the alt data can't refill.
+FOX_GAME_LEGS = ("fox_game_id", "fox_home_team_id", "fox_away_team_id")
+
+
+def carry_fox_game_legs(out: pl.DataFrame, archive_root: Path, season: int) -> pl.DataFrame:
+    """Keep the committed season's Fox game legs where an archive rebuild leaves them null.
+
+    Joins the committed ``crosswalk/parquet/nba_schedule_crosswalk_{season}.parquet`` under
+    ``archive_root`` on ``espn_game_id``: a rebuilt non-null value wins, a null takes the committed
+    value. Rows without an ESPN id and seasons with no committed file are left as built.
+    """
+    prev_path = (
+        Path(archive_root) / "crosswalk" / "parquet" / f"nba_schedule_crosswalk_{season}.parquet"
+    )
+    legs = [c for c in FOX_GAME_LEGS if c in out.columns]
+    if not prev_path.exists() or not legs:
+        return out
+    prev = pl.read_parquet(prev_path)
+    legs = [c for c in legs if c in prev.columns]
+    assert prev.schema["espn_game_id"] == out.schema["espn_game_id"], "espn_game_id dtype mismatch"
+    prev = (
+        prev.filter(pl.col("espn_game_id").is_not_null())
+        .unique("espn_game_id", keep="none")  # an ambiguous committed row carries nothing
+        .select("espn_game_id", *[pl.col(c).cast(out.schema[c]).alias(f"{c}__prev") for c in legs])
+    )
+    before = out.select(pl.col(legs).is_not_null().sum()).row(0, named=True)
+    out = (
+        out.join(prev, on="espn_game_id", how="left", maintain_order="left")
+        .with_columns(pl.coalesce(c, f"{c}__prev").alias(c) for c in legs)
+        .drop(f"{c}__prev" for c in legs)
+    )
+    carried = {
+        c: n - before[c]
+        for c, n in out.select(pl.col(legs).is_not_null().sum()).row(0, named=True).items()
+    }
+    log.info(
+        "schedule_crosswalk %s: Fox legs carried from the committed season %s", season, carried
+    )
     return out
 
 
