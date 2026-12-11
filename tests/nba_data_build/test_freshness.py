@@ -7,8 +7,9 @@ five columns the gate reads, at two real commits:
   while ESPN's scoreboard answered 403 to the raw scraper. Dec 2 onward is still ``pre``.
 - ``5435f7cb`` (2026-12-05 12:40 UTC): the first build after the scrape recovered.
 
-The 2026-12-03 and 2026-12-04 daily builds ran on the first file and finished green; the gate
-must fail both, and pass the recovered file at its own build time.
+The 2026-12-03 and 2026-12-04 daily builds ran on the first file and finished green. With the
+30h lag the gate fails the Dec 4 builds (a full daily refresh missed) and passes Dec 3 and the
+recovered file, matching a backtest over 93 real runs from 2026-11-10 to 2026-12-11.
 """
 
 from __future__ import annotations
@@ -45,13 +46,23 @@ def _utc(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
-def test_dec3_build_on_the_stale_schedule_flags_the_dec2_slate():
-    got = freshness.stale_games(pl.read_parquet(STALE), _utc("2026-12-03T12:35Z"))
+def test_dec3_builds_on_the_stale_schedule_still_pass():
+    # The raw refresh runs once a day (~12:17 UTC), so the Dec 2 slate (tip-offs 00:00-03:30
+    # UTC Dec 3) is legitimately "pre" until then. The 08:37 cron run that day and the 12:35
+    # build right after the failed refresh are both inside the 30h lag: a one-day detection
+    # delay is the price of never failing a healthy schedule.
+    sched = pl.read_parquet(STALE)
+    assert freshness.stale_games(sched, _utc("2026-12-03T08:37Z")).is_empty()
+    assert freshness.stale_games(sched, _utc("2026-12-03T12:35Z")).is_empty()
+
+
+def test_dec4_build_on_the_stale_schedule_flags_the_dec2_slate():
+    got = freshness.stale_games(pl.read_parquet(STALE), _utc("2026-12-04T12:35Z"))
     assert set(got["game_id"].to_list()) == DEC2_IDS
 
 
-def test_dec4_build_on_the_stale_schedule_also_flags_dec3():
-    got = freshness.stale_games(pl.read_parquet(STALE), _utc("2026-12-04T12:35Z"))
+def test_dec5_morning_on_the_stale_schedule_also_flags_dec3():
+    got = freshness.stale_games(pl.read_parquet(STALE), _utc("2026-12-05T12:00Z"))
     assert set(got["game_id"].to_list()) == DEC2_IDS | DEC3_IDS
 
 
@@ -60,18 +71,42 @@ def test_recovered_schedule_passes_at_its_own_build_time():
     assert got.is_empty()
 
 
-def test_a_game_inside_the_lag_is_not_flagged():
-    # 401910084 MIN @ LAC tipped 2026-12-03T03:30Z; 3h later it may simply still be on
+def test_healthy_schedule_passes_the_next_morning_cron():
+    # 401909452 tipped 2026-12-06T00:30Z and stays "pre" in the 12:40 Dec 5 build until the
+    # next raw refresh. A 07:00 UTC cron run must not fail on it; a 6h lag would.
+    sched = pl.read_parquet(RECOVERED)
+    assert freshness.stale_games(sched, _utc("2026-12-06T07:00Z")).is_empty()
+    short = freshness.stale_games(sched, _utc("2026-12-06T07:00Z"), lag_hours=6)
+    assert short["game_id"].to_list() == [401909452]
+
+
+def test_lag_boundary():
+    # 401910084 MIN @ LAC tipped 2026-12-03T03:30Z: flagged only once 30h have passed
     sched = pl.read_parquet(STALE)
-    got = freshness.stale_games(sched, _utc("2026-12-03T06:30Z"))
-    assert 401910084 not in set(got["game_id"].to_list())
+    before = freshness.stale_games(sched, _utc("2026-12-04T09:00Z"))
+    after = freshness.stale_games(sched, _utc("2026-12-04T10:00Z"))
+    assert 401910084 not in set(before["game_id"].to_list())
+    assert 401910084 in set(after["game_id"].to_list())
 
 
 def test_games_older_than_the_window_are_ignored():
-    # the stuck Dec 2-5 rows are 36+ days old by Jan 10: a back-season rebuild must not fail on them
-    sched = pl.read_parquet(STALE).filter(pl.col("game_date") <= pl.date(2026, 12, 5))
-    assert freshness.stale_games(sched, _utc("2026-12-05T12:00Z")).height == 16
+    # the stuck Dec 2-4 rows are 36+ days old by Jan 10: a back-season rebuild must not fail
+    sched = pl.read_parquet(STALE).filter(pl.col("game_date") <= pl.date(2026, 12, 4))
+    assert freshness.stale_games(sched, _utc("2026-12-06T12:00Z")).height == 16
     assert freshness.stale_games(sched, _utc("2027-01-10T12:00Z")).is_empty()
+
+
+def test_seconds_in_the_date_still_parse():
+    sched = pl.read_parquet(STALE).with_columns(pl.col("date").str.replace(r"Z$", ":00Z"))
+    got = freshness.stale_games(sched, _utc("2026-12-04T12:35Z"))
+    assert set(got["game_id"].to_list()) == DEC2_IDS
+
+
+def test_an_unparseable_date_fails_loudly():
+    # a format change must not silently switch the gate off
+    sched = pl.read_parquet(STALE).with_columns(pl.lit("12/03/2026 00:30").alias("date"))
+    with pytest.raises(ValueError, match="unparseable"):
+        freshness.stale_games(sched, _utc("2026-12-04T12:35Z"))
 
 
 def test_naive_now_is_rejected():
@@ -89,7 +124,7 @@ def _tree(tmp_path: Path, src: Path) -> Path:
 def test_cli_fails_the_stale_build(tmp_path, capsys):
     base = _tree(tmp_path, STALE)
     rc = freshness.main(
-        ["-s", "2027", "-e", "2027", "--base", str(base), "--now", "2026-12-03T12:35Z"]
+        ["-s", "2027", "-e", "2027", "--base", str(base), "--now", "2026-12-04T12:35Z"]
     )
     out = capsys.readouterr().out
     assert rc == freshness.EXIT_STALE
@@ -114,9 +149,9 @@ def test_cli_skips_a_season_without_a_schedule(tmp_path, capsys):
 
 def test_lag_comes_from_the_env(tmp_path, monkeypatch):
     base = _tree(tmp_path, STALE)
-    # 401910078 CHA @ BOS tipped 2026-12-03T00:30Z: 12h later, a 13h lag lets the slate pass
-    monkeypatch.setenv(freshness.LAG_ENV, "13")
+    # the Dec 2 slate tipped 33-36h before the Dec 4 build: a 40h lag lets it pass
+    monkeypatch.setenv(freshness.LAG_ENV, "40")
     rc = freshness.main(
-        ["-s", "2027", "-e", "2027", "--base", str(base), "--now", "2026-12-03T12:30Z"]
+        ["-s", "2027", "-e", "2027", "--base", str(base), "--now", "2026-12-04T12:35Z"]
     )
     assert rc == 0

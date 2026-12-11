@@ -14,6 +14,13 @@ tip-off (the UTC ``date`` column) is more than ``lag_hours`` in the past still h
 they never trip it. Only games inside ``window_days`` count: a back-season rebuild is a
 no-op, and an ancient ESPN row cannot fail today's run.
 
+Why the lag is 30h, not a few hours: the raw schedule refreshes once a day (droplet cron,
+~12:17 UTC), while this workflow also runs on its own cron, which GitHub starts anywhere
+from 07:00 to 24:00 UTC. A healthy schedule therefore legitimately shows a game as "pre"
+until the next raw refresh -- up to ~21h after the earliest NBA tip-offs (15:00 UTC) and
+~9h after a normal 00:30 UTC tip. 30h clears that with margin, so the gate fires only once
+a full daily refresh has been missed (the #39 failure would have gone red on 2026-12-04).
+
     uv run python -m nba_data_build.freshness --base ../nba -s 2027 -e 2027
 """
 
@@ -27,12 +34,13 @@ from pathlib import Path
 import polars as pl
 
 LAG_ENV = "HOOPR_NBA_STALE_LAG_HOURS"
-DEFAULT_LAG_HOURS = 6.0
+DEFAULT_LAG_HOURS = 30.0
 DEFAULT_WINDOW_DAYS = 14
 # exit status when a season's schedule is stale (any other failure raises)
 EXIT_STALE = 1
 
-_DATE_FMT = "%Y-%m-%dT%H:%MZ"
+# ESPN writes "2026-12-03T00:30Z"; accept a seconds variant too
+_DATE_FMTS = ("%Y-%m-%dT%H:%MZ", "%Y-%m-%dT%H:%M:%SZ")
 
 
 def schedule_path(base: Path, season: int) -> Path:
@@ -48,16 +56,26 @@ def stale_games(
     """Games that tipped off ``lag_hours``+ ago (within ``window_days``) but are still ``pre``."""
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
-    start = pl.col("date").str.strptime(pl.Datetime("us", "UTC"), _DATE_FMT, strict=False)
+    start = pl.coalesce(
+        pl.col("date").str.strptime(pl.Datetime("us", "UTC"), fmt, strict=False)
+        for fmt in _DATE_FMTS
+    )
+    parsed = schedule.with_columns(start.alias("_start"))
+    # A format change must not silently turn the gate off (every start null -> nothing stale).
+    bad = parsed.filter(pl.col("date").is_not_null() & pl.col("_start").is_null())
+    if bad.height:
+        raise ValueError(
+            f"{bad.height} schedule row(s) have an unparseable `date`, "
+            f"e.g. {bad['date'][0]!r}; expected one of {_DATE_FMTS}"
+        )
     newest = now - timedelta(hours=lag_hours)
     oldest = now - timedelta(days=window_days)
     return (
-        schedule.with_columns(start.alias("_start"))
-        .filter(
+        parsed.filter(
             (pl.col("status_type_state") == "pre")
             & pl.col("_start").is_not_null()
-            & (pl.col("_start") <= newest)
-            & (pl.col("_start") >= oldest)
+            & (pl.col("_start") < newest)
+            & (pl.col("_start") > oldest)
         )
         .sort("_start")
         .drop("_start")

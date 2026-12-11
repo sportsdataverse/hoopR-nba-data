@@ -258,6 +258,23 @@ do
             done
         fi
 
+        # Stale-schedule gate (#39): if the raw schedules scrape failed upstream, the
+        # build above republished the old schedule and every step still exited 0.
+        # Fail the season when games tipped off 30h+ ago (one missed daily raw
+        # refresh) but are still "pre". It runs inside the log block so the
+        # ::error line and EXIT code land in the season log and run summary; the
+        # data still commits below. Python mode only: an R run does not write
+        # nba/schedules/parquet unless SDV_R_UPLOAD_PBP=1, so the file there is
+        # not this run's output.
+        if [ "$LANG_MODE" != "R" ]; then
+            echo "::group::freshness $i"
+            ( cd python && uv run python -m nba_data_build.freshness --base ../nba -s "$i" -e "$i" ) || {
+                rc=$?
+                if [ "$SEASON_RC" = "0" ]; then SEASON_RC=$rc; fi
+            }
+            echo "::endgroup::"
+        fi
+
         echo "RSCRIPT_RC=$SEASON_RC" > "/tmp/_rscript_rc_${i}"
         # Grep-able terminal line for the season logfile (scrape-log convention).
         echo "season $i EXIT=$SEASON_RC"
@@ -276,16 +293,6 @@ do
     git stash pop --quiet 2>/dev/null || true
     sdv_commit_push "NBA Data log update (Start: $i End: $i)" "$LOGFILE" || PUSH_RC=1
     rm -f "$TMPLOG"
-
-    # Stale-schedule gate (#39): if the raw schedules scrape failed upstream, the
-    # build above republished yesterday's schedule and every step still exited 0.
-    # Fail the run when games tipped off hours ago but are still "pre" so the
-    # gap is visible the same day instead of when a user files an issue.
-    if command -v uv >/dev/null 2>&1; then
-        if ! ( cd python && uv run python -m nba_data_build.freshness --base ../nba -s "$i" -e "$i" ); then
-            ANY_FAILED=1
-        fi
-    fi
 
     # Propagate any non-zero exit code so the workflow reports failure.
     # Don't `exit` immediately -- iterate the rest of the requested seasons.
