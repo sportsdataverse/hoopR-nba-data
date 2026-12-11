@@ -207,8 +207,13 @@ do
             # writes into the repo-root nba/ tree. --allow-empty: the cron starts
             # before opening night, when the season has no game_json games yet
             # (a failed game or a 0-game reshape still fails the dataset).
+            # pbp: --allow-v3-fallback (owner 2026-12-11, NM-0127): nightly v3 placement; a game that falls
+            # back to ESPN's array order logs one line instead of failing the season.
+            local v3_fallback=""
+            [ "$ds" = "pbp" ] && v3_fallback="--allow-v3-fallback"
             ( cd python && uv run python -m nba_data_build \
-                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish --allow-empty ) || {
+                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" --publish --allow-empty \
+                $v3_fallback ) || {
                 rc=$?
                 echo "::warning ::nba_data_build $ds for season $i exited with code $rc"
                 SEASON_RC=$rc

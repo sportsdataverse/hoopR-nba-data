@@ -189,7 +189,7 @@ def _resequence_disordered_games(
     reshuffled.
 
     The sort is stable on the stored order, so rows that share a period and a
-    clock keep the order they came in: with ``SDV_PBP_EVENT_ORDER=1`` that is
+    clock keep the order they came in: with the event order on (the default) that is
     the v3-placed order inside each tick. With the switch on and an
     ``order_index`` column, ``game_play_number`` stays ESPN's array position
     (sportsdataverse-py's contract) and ``order_index`` is rewritten to each
