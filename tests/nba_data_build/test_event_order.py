@@ -12,7 +12,7 @@ from nba_data_build import build, cli, event_order, reshapers
 from nba_data_build.build import BuildError, build_season
 from nba_data_build.repairs import repair_pbp_season
 from sportsdataverse.basketball.espn_v3_placement import PLACEMENT_COLUMNS
-from sportsdataverse.nba.nba_second_chance import second_chance_plays
+from sportsdataverse.nba.nba_second_chance import player_second_chance_box, second_chance_plays
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "event_order"
 #: The five columns v3 placement appends (sportsdataverse-py 5c82945c).
@@ -147,7 +147,9 @@ def test_second_chance_counts_in_order_index_order(order_on):
         assert got[c].equals(got[f"{c}_want"], null_equal=True), c
     # ESPN's array order counts this game differently: the test would fail on array order
     assert out["sc_play_pts"].sum() == 23
-    assert second_chance_plays(g, league="nba")["sc_play_pts"].sum() == 26
+    # sdv-py reads order_index itself (sdv-py #1553), so its count agrees; array order still differs
+    assert second_chance_plays(g, league="nba")["sc_play_pts"].sum() == 23
+    assert second_chance_plays(g.drop(*ORDER_COLS), league="nba")["sc_play_pts"].sum() == 26
 
 
 def test_second_chance_box_counts_in_order_index_order(order_on):
@@ -178,6 +180,21 @@ def test_second_chance_follows_the_pbp_data_not_the_switch(order_off):
     # a game whose order_source is null keeps ESPN's numbering
     unplaced = _fixture(401909851).with_columns(pl.lit(None, pl.String).alias("order_source"))
     assert reshapers._in_play_order(unplaced) is unplaced
+    # ...and is counted in that numbering: sdv-py never sees its order_index (#1553 would sort by it)
+    arr = second_chance_plays(unplaced.drop(*ORDER_COLS), league="nba")["sc_play_pts"].sum()
+    assert reshapers.pbp_with_second_chance(unplaced)["sc_play_pts"].sum() == arr
+    ubox = unplaced.select("game_id", "team_id").unique().drop_nulls()
+    assert int(reshapers.team_box_with_second_chance(ubox, unplaced)["sc_pts"].sum()) == arr
+    # the player box too: its sc_pts follow the same ESPN numbering, not order_index
+    pbox = (
+        unplaced.select("game_id", "team_id", pl.col("athlete_id_1").alias("athlete_id"))
+        .drop_nulls()
+        .unique()
+    )
+    want = player_second_chance_box(unplaced.drop(*ORDER_COLS), pbox, league="nba")["sc_pts"].sum()
+    placed = player_second_chance_box(unplaced, pbox, league="nba")["sc_pts"].sum()
+    assert want != placed  # the fixture tells the two orders apart
+    assert int(reshapers.player_box_with_second_chance(pbox, unplaced)["sc_pts"].sum()) == want
 
 
 # --- the v3 placement check ----------------------------------------------------------------------
