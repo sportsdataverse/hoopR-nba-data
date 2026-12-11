@@ -11,6 +11,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from nba_data_build import event_order
 from nba_data_build.reshapers import (
     _SC_INPUT_SCHEMA,
     pbp_season_postprocess,
@@ -61,6 +62,13 @@ HAND_PLAYERS = {
         "sc_ft_pts": 1,
     },
 }
+
+
+@pytest.fixture(autouse=True)
+def _array_order(monkeypatch):
+    """The fixture is a released array-order game with no order columns, so count it with the event
+    order off (it is on by default; test_event_order.py covers the placed order)."""
+    monkeypatch.setenv(event_order.ENV, "0")
 
 
 def _fixture(ds: str) -> pl.DataFrame:

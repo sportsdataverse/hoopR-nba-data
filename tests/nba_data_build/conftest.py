@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from nba_data_build import event_order
 from nba_data_build.build import build_season
 
 SEASON = 2025
@@ -54,10 +55,14 @@ def built_base(tmp_path_factory) -> Path:
     """Build every raw-derived dataset for season 2025 into a shared tmp dir."""
     _skip_if_no_raw_checkout()
     base = tmp_path_factory.mktemp("nba_2025_build")
-    # pbp first (nothing depends on schedules/team_box for it).
-    build_season("pbp", SEASON, base=base, raw_root=RAW_ROOT)
-    for dataset in _SEASON_BUILD_ORDER:
-        build_season(dataset, SEASON, base=base, raw_root=RAW_ROOT)
+    # The R oracle is ESPN's array order, so the parity build turns the event order off explicitly
+    # (it is on by default).
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv(event_order.ENV, "0")
+        # pbp first (nothing depends on schedules/team_box for it).
+        build_season("pbp", SEASON, base=base, raw_root=RAW_ROOT)
+        for dataset in _SEASON_BUILD_ORDER:
+            build_season(dataset, SEASON, base=base, raw_root=RAW_ROOT)
     return base
 
 
