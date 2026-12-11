@@ -582,8 +582,8 @@ def crosswalk_from_archive(
     archive, then calls ``sportsdataverse.nba.nba_crosswalks_from_archive``.
     No live ESPN / stats.nba.com call is made. The team and
     player crosswalks add the live Fox legs (``fox=True``; Fox rosters are today's,
-    so a past season keeps them null). The schedule crosswalk keeps the committed
-    season's Fox game legs where the rebuild leaves them null (:func:`carry_fox_game_legs`).
+    so a past season keeps them null). For a past season the schedule crosswalk keeps the
+    committed season's Fox game legs where the rebuild leaves them null (:func:`carry_fox_game_legs`).
     ``stats_root`` defaults to ``$HOOPR_NBA_STATS_RAW_ROOT`` or the sibling checkout.
     """
     from sportsdataverse.nba import most_recent_nba_season, nba_crosswalks_from_archive
@@ -608,7 +608,9 @@ def crosswalk_from_archive(
         from sportsdataverse._crosswalk_alt import with_alt_game_legs
 
         out = with_alt_game_legs("nba", season, out, schedule, rosters, alt_root)
-    if kind == "schedule":
+    if (
+        kind == "schedule" and not fox_games
+    ):  # past seasons only: the current one refetches Fox live
         out = carry_fox_game_legs(out, root, season)
     return out
 
@@ -633,6 +635,8 @@ def carry_fox_game_legs(out: pl.DataFrame, archive_root: Path, season: int) -> p
         return out
     prev = pl.read_parquet(prev_path)
     legs = [c for c in legs if c in prev.columns]
+    if not legs:
+        return out
     assert prev.schema["espn_game_id"] == out.schema["espn_game_id"], "espn_game_id dtype mismatch"
     prev = (
         prev.filter(pl.col("espn_game_id").is_not_null())

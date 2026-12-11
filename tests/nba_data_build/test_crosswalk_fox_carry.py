@@ -83,7 +83,21 @@ def test_no_committed_season_leaves_the_rebuild_as_built(tmp_path: Path) -> None
 
 
 def test_crosswalk_from_archive_applies_the_carry(tmp_path: Path, monkeypatch) -> None:
-    """The --from-archive schedule path runs the carry (the sdv-py build itself is stubbed with the real rebuild)."""
+    """The --from-archive schedule path runs the carry for a past season (sdv-py's build stubbed with the real rebuild)."""
+    assert _lost(_archive_build(tmp_path, monkeypatch, current=2027)) == dict.fromkeys(LEGS, 0)
+
+
+def test_a_committed_file_without_fox_legs_leaves_the_rebuild_as_built(tmp_path: Path) -> None:
+    root = tmp_path / "nba" / "crosswalk" / "parquet"
+    root.mkdir(parents=True)
+    pl.read_parquet(COMMITTED).drop(LEGS).write_parquet(
+        root / "nba_schedule_crosswalk_2021.parquet"
+    )
+    rebuild = pl.read_parquet(REBUILD)
+    assert reshapers.carry_fox_game_legs(rebuild, tmp_path / "nba", 2021).equals(rebuild)
+
+
+def _archive_build(tmp_path: Path, monkeypatch, current: int) -> pl.DataFrame:
     import sportsdataverse.nba as nba
 
     root = _tree(tmp_path)
@@ -96,6 +110,13 @@ def test_crosswalk_from_archive_applies_the_carry(tmp_path: Path, monkeypatch) -
     monkeypatch.setattr(
         nba, "nba_crosswalks_from_archive", lambda *a, **k: {"schedule": pl.read_parquet(REBUILD)}
     )
+    monkeypatch.setattr(nba, "most_recent_nba_season", lambda: current)
     monkeypatch.setenv("HOOPR_NBA_ALT_DATA_ROOT", str(tmp_path / "no-alt"))
-    out = reshapers.crosswalk_from_archive("schedule", 2021, archive_root=root, stats_root=tmp_path)
-    assert _lost(out) == dict.fromkeys(LEGS, 0)
+    return reshapers.crosswalk_from_archive(
+        "schedule", 2021, archive_root=root, stats_root=tmp_path
+    )
+
+
+def test_the_current_season_is_not_carried(tmp_path: Path, monkeypatch) -> None:
+    """The current season refetches Fox live, so what it returns stands."""
+    assert _archive_build(tmp_path, monkeypatch, current=2021).equals(pl.read_parquet(REBUILD))
