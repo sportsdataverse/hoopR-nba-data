@@ -27,13 +27,27 @@ option_list <- list(
     default = hoopR:::most_recent_nba_season(),
     type = "integer",
     help = "End year of the seasons to process"
+  ),
+  make_option(
+    c("--stats_root"),
+    action = "store",
+    default = NULL,
+    type = "character",
+    help = "stats.nba JSON archive root (default $HOOPR_NBA_STATS_RAW_ROOT, else ../hoopR-nba-stats-raw/nba_stats/json)"
+  ),
+  make_option(
+    c("--no_publish"),
+    action = "store_true",
+    default = FALSE,
+    help = "Build and write locally; skip the release and manifest uploads"
   )
 )
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
-years_vec <- opt$s:opt$e
+years_vec <- opt$start_year:opt$end_year
 source(file.path("R", "nba_player_crosswalk_helpers.R"))
+stats_root <- if (is.null(opt$stats_root)) xw_stats_root_default() else opt$stats_root
 
 # --- main loop -------------------------------------------------------------
 
@@ -43,16 +57,10 @@ build_season_player_crosswalk <- function(y) {
     msg_done = "Compiled {y} NBA player crosswalk!"
   )
 
-  xwalk <- tryCatch(
-    hoopR::nba_player_crosswalk(season = y),
-    error = function(e) {
-      cli::cli_alert_warning(
-        "{Sys.time()}: skip player crosswalk {y}: {e$message}"
-      )
-      NULL
-    }
-  )
-  if (is.null(xwalk) || nrow(xwalk) == 0) {
+  # Built offline from the ESPN parquet + stats.nba JSON archive (the R twin of
+  # reshapers.crosswalk_from_archive); a build error fails the season.
+  xwalk <- xw_build_player_crosswalk(y, nba_root = "nba", stats_root = stats_root)
+  if (nrow(xwalk) == 0) {
     cli::cli_alert_warning(
       "{Sys.time()}: no player crosswalk rows for {y}"
     )
@@ -82,35 +90,37 @@ build_season_player_crosswalk <- function(y) {
 
   saveRDS(xwalk, glue::glue("nba/crosswalk/rds/nba_player_crosswalk_{y}.rds"))
   arrow::write_parquet(
-    xwalk,
+    arrow::arrow_table(xwalk, schema = xw_player_schema),
     glue::glue("nba/crosswalk/parquet/nba_player_crosswalk_{y}.parquet"),
     compression = "zstd",
     compression_level = 22
   )
 
-  cli::cli_progress_step(
-    msg = "Updating {y} NBA Player Crosswalk GitHub Release",
-    msg_done = "Updated {y} NBA Player Crosswalk GitHub Release!"
-  )
+  if (!opt$no_publish) {
+    cli::cli_progress_step(
+      msg = "Updating {y} NBA Player Crosswalk GitHub Release",
+      msg_done = "Updated {y} NBA Player Crosswalk GitHub Release!"
+    )
 
-  retry_rate <- purrr::rate_backoff(
-    pause_base = 1,
-    pause_min = 60,
-    max_times = 10
-  )
-  purrr::insistently(
-    sportsdataversedata::sportsdataverse_save,
-    rate = retry_rate,
-    quiet = FALSE
-  )(
-    data_frame = xwalk,
-    file_name = glue::glue("nba_player_crosswalk_{y}"),
-    sportsdataverse_type = "player crosswalk data",
-    release_tag = "nba_crosswalk",
-    pkg_function = "hoopR::nba_player_crosswalk()",
-    file_types = c("rds", "csv", "parquet"),
-    .token = Sys.getenv("GITHUB_PAT")
-  )
+    retry_rate <- purrr::rate_backoff(
+      pause_base = 1,
+      pause_min = 60,
+      max_times = 10
+    )
+    purrr::insistently(
+      sportsdataversedata::sportsdataverse_save,
+      rate = retry_rate,
+      quiet = FALSE
+    )(
+      data_frame = xwalk,
+      file_name = glue::glue("nba_player_crosswalk_{y}"),
+      sportsdataverse_type = "player crosswalk data",
+      release_tag = "nba_crosswalk",
+      pkg_function = "hoopR::nba_player_crosswalk()",
+      file_types = c("rds", "csv", "parquet"),
+      .token = Sys.getenv("GITHUB_PAT")
+    )
+  }
 
   # --- Manifest row append --------------------------------------------------
   manifest_path <- "nba/crosswalk/nba_player_crosswalk_in_data_repo.csv"
@@ -132,20 +142,22 @@ build_season_player_crosswalk <- function(y) {
 }
 
 tictoc::tic()
-purrr::walk(years_vec, function(y) {
-  tryCatch(
-    build_season_player_crosswalk(y),
-    error = function(e) {
-      cli::cli_alert_danger(
-        "{Sys.time()}: player crosswalk season {y} failed: {e$message}"
-      )
-    }
-  )
+# Every season runs; a failed one (a gate breach included) fails the script at the end.
+failed <- purrr::keep(years_vec, function(y) {
+  tryCatch({
+    build_season_player_crosswalk(y)
+    FALSE
+  }, error = function(e) {
+    cli::cli_alert_danger(
+      "{Sys.time()}: player crosswalk season {y} failed: {e$message}"
+    )
+    TRUE
+  })
 })
 tictoc::toc()
 
 # --- Manifest upload (idempotent -- overwrites release asset on each run) ----
-tryCatch({
+if (!opt$no_publish) tryCatch({
   source(file.path("R", "manifest_upload_helper.R"), local = TRUE)
   upload_nba_manifest(
     manifest_path        = "nba/crosswalk/nba_player_crosswalk_in_data_repo.csv",
@@ -163,3 +175,7 @@ tryCatch({
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+if (length(failed)) {
+  cli::cli_alert_danger("player crosswalk failed for season(s): {paste(failed, collapse = ', ')}")
+  quit(status = 1)
+}
