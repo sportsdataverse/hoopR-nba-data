@@ -5,7 +5,6 @@ suppressPackageStartupMessages(suppressMessages(library(dplyr)))
 suppressPackageStartupMessages(suppressMessages(library(magrittr)))
 suppressPackageStartupMessages(suppressMessages(library(jsonlite)))
 suppressPackageStartupMessages(suppressMessages(library(purrr)))
-suppressPackageStartupMessages(suppressMessages(library(progressr)))
 suppressPackageStartupMessages(suppressMessages(library(data.table)))
 suppressPackageStartupMessages(suppressMessages(library(arrow)))
 suppressPackageStartupMessages(suppressMessages(library(glue)))
@@ -17,16 +16,16 @@ option_list <- list(
   make_option(
     c("-s", "--start_year"),
     action = "store",
-    default = hoopR:::most_recent_nba_season(),
+    default = NULL,
     type = "integer",
-    help = "Start year of the seasons to process"
+    help = "Start year of the seasons to process (default: the current NBA season)"
   ),
   make_option(
     c("-e", "--end_year"),
     action = "store",
-    default = hoopR:::most_recent_nba_season(),
+    default = NULL,
     type = "integer",
-    help = "End year of the seasons to process"
+    help = "End year of the seasons to process (default: start_year)"
   ),
   make_option(
     c("--stats_root"),
@@ -36,22 +35,55 @@ option_list <- list(
     help = "stats.nba JSON archive root (default $HOOPR_NBA_STATS_RAW_ROOT, else ../hoopR-nba-stats-raw/nba_stats/json)"
   ),
   make_option(
+    c("--out_dir"),
+    action = "store",
+    default = NULL,
+    type = "character",
+    help = "Write parquet/, rds/ and the manifest here (default nba/crosswalk; a temp dir with --no_publish)"
+  ),
+  make_option(
     c("--no_publish"),
     action = "store_true",
     default = FALSE,
-    help = "Build and write locally; skip the release and manifest uploads"
+    help = "Build and write to --out_dir only: no release upload, no manifest"
   )
 )
 opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
-years_vec <- opt$start_year:opt$end_year
 source(file.path("R", "nba_player_crosswalk_helpers.R"))
-stats_root <- if (is.null(opt$stats_root)) xw_stats_root_default() else opt$stats_root
+
+# hoopR::most_recent_nba_season()'s rule: from October on, the season is next year's.
+current_nba_season <- function(today = Sys.Date()) {
+  year <- as.integer(format(today, "%Y"))
+  if (as.integer(format(today, "%m")) >= 10) year + 1L else year
+}
+start_year <- opt[["start_year"]] %||% opt[["end_year"]] %||% current_nba_season()
+end_year <- opt[["end_year"]] %||% start_year
+stopifnot(start_year <= end_year)
+years_vec <- start_year:end_year
+stats_root <- opt[["stats_root"]] %||% xw_stats_root_default()
+no_publish <- isTRUE(opt[["no_publish"]])
+# A --no_publish run never touches the tracked tree: it defaults to a fresh dir under the
+# system temp dir (not R's session tempdir(), which is deleted on exit).
+out_dir <- opt[["out_dir"]] %||%
+  if (no_publish) file.path(dirname(tempdir()), basename(tempfile("nba_crosswalk_"))) else file.path("nba", "crosswalk")
+if (no_publish) cli::cli_alert_info("--no_publish: writing to {normalizePath(out_dir, mustWork = FALSE)}")
+# Carry and the Fox / Yahoo fill read the committed seasons, never out_dir.
+committed_dir <- file.path("nba", "crosswalk", "parquet")
+manifest_path <- file.path(out_dir, "nba_player_crosswalk_in_data_repo.csv")
 
 # --- main loop -------------------------------------------------------------
 
 build_season_player_crosswalk <- function(y) {
+  inputs <- c(
+    file.path("nba", "schedules", "parquet", glue::glue("nba_schedule_{y}.parquet")),
+    file.path("nba", "game_rosters", "parquet", glue::glue("game_rosters_{y}.parquet"))
+  )
+  if (!all(file.exists(inputs))) {
+    cli::cli_alert_info("{y}: no ESPN schedule / game_rosters parquet yet (preseason), skipped")
+    return(invisible(NULL))
+  }
   cli::cli_progress_step(
     msg = "Compiling {y} NBA player crosswalk",
     msg_done = "Compiled {y} NBA player crosswalk!"
@@ -66,64 +98,51 @@ build_season_player_crosswalk <- function(y) {
     )
     return(invisible(NULL))
   }
-  # Carry unmatched ESPN athletes from their other committed seasons, then refuse
-  # to write or publish a season over the unmatched ceiling (the Python twin is
-  # reshapers.carry_player_ids / check_player_match_rate).
-  xwalk <- xw_carry_player_ids(xwalk, y)
+  # Carry unmatched ESPN athletes from their other committed seasons, keep the committed
+  # Fox / Yahoo legs, then refuse to write or publish a season over the unmatched ceiling
+  # (the Python twins are reshapers.carry_player_ids / check_player_match_rate).
+  xwalk <- xw_carry_player_ids(xwalk, y, xw_dir = committed_dir)
+  xwalk <- xw_fill_alt_legs(xwalk, y, xw_dir = committed_dir)
   xw_check_match_rate(xwalk, y)
 
-  ifelse(
-    !dir.exists(file.path("nba/crosswalk")),
-    dir.create(file.path("nba/crosswalk"), recursive = TRUE),
-    FALSE
-  )
-  ifelse(
-    !dir.exists(file.path("nba/crosswalk/rds")),
-    dir.create(file.path("nba/crosswalk/rds"), recursive = TRUE),
-    FALSE
-  )
-  ifelse(
-    !dir.exists(file.path("nba/crosswalk/parquet")),
-    dir.create(file.path("nba/crosswalk/parquet"), recursive = TRUE),
-    FALSE
-  )
-
-  saveRDS(xwalk, glue::glue("nba/crosswalk/rds/nba_player_crosswalk_{y}.rds"))
+  dir.create(file.path(out_dir, "rds"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(out_dir, "parquet"), recursive = TRUE, showWarnings = FALSE)
+  saveRDS(xwalk, file.path(out_dir, "rds", glue::glue("nba_player_crosswalk_{y}.rds")))
   arrow::write_parquet(
     arrow::arrow_table(xwalk, schema = xw_player_schema),
-    glue::glue("nba/crosswalk/parquet/nba_player_crosswalk_{y}.parquet"),
+    file.path(out_dir, "parquet", glue::glue("nba_player_crosswalk_{y}.parquet")),
     compression = "zstd",
     compression_level = 22
   )
+  if (no_publish) return(invisible(NULL))
 
-  if (!opt$no_publish) {
-    cli::cli_progress_step(
-      msg = "Updating {y} NBA Player Crosswalk GitHub Release",
-      msg_done = "Updated {y} NBA Player Crosswalk GitHub Release!"
-    )
+  cli::cli_progress_step(
+    msg = "Updating {y} NBA Player Crosswalk GitHub Release",
+    msg_done = "Updated {y} NBA Player Crosswalk GitHub Release!"
+  )
 
-    retry_rate <- purrr::rate_backoff(
-      pause_base = 1,
-      pause_min = 60,
-      max_times = 10
-    )
-    purrr::insistently(
-      sportsdataversedata::sportsdataverse_save,
-      rate = retry_rate,
-      quiet = FALSE
-    )(
-      data_frame = xwalk,
-      file_name = glue::glue("nba_player_crosswalk_{y}"),
-      sportsdataverse_type = "player crosswalk data",
-      release_tag = "nba_crosswalk",
-      pkg_function = "hoopR::nba_player_crosswalk()",
-      file_types = c("rds", "csv", "parquet"),
-      .token = Sys.getenv("GITHUB_PAT")
-    )
-  }
+  retry_rate <- purrr::rate_backoff(
+    pause_base = 1,
+    pause_min = 60,
+    max_times = 10
+  )
+  purrr::insistently(
+    sportsdataversedata::sportsdataverse_save,
+    rate = retry_rate,
+    quiet = FALSE
+  )(
+    data_frame = xwalk,
+    file_name = glue::glue("nba_player_crosswalk_{y}"),
+    sportsdataverse_type = "player crosswalk data",
+    release_tag = "nba_crosswalk",
+    pkg_function = "hoopR::nba_player_crosswalk()",
+    file_types = c("rds", "csv", "parquet"),
+    .token = Sys.getenv("GITHUB_PAT")
+  )
 
-  # --- Manifest row append --------------------------------------------------
-  manifest_path <- "nba/crosswalk/nba_player_crosswalk_in_data_repo.csv"
+  # --- Manifest upsert: one row per season ----------------------------------
+  # Replace the season's row rather than append (a blind append left duplicate rows; see
+  # python/nba_data_build/config.py manifest_upsert).
   manifest_row <- tibble::tibble(
     season           = as.integer(y),
     row_count        = as.integer(nrow(xwalk)),
@@ -131,10 +150,14 @@ build_season_player_crosswalk <- function(y) {
     source_endpoint  = "hoopR::nba_player_crosswalk()"
   )
   if (file.exists(manifest_path)) {
-    data.table::fwrite(manifest_row, manifest_path, append = TRUE)
-  } else {
-    data.table::fwrite(manifest_row, manifest_path)
+    old <- data.table::fread(
+      manifest_path,
+      colClasses = c(season = "integer", row_count = "integer",
+                     generated_at_utc = "character", source_endpoint = "character")
+    )
+    manifest_row <- dplyr::bind_rows(dplyr::filter(old, .data$season != y), manifest_row)
   }
+  data.table::fwrite(manifest_row, manifest_path)
 
   rm(xwalk)
   gc()
@@ -157,10 +180,10 @@ failed <- purrr::keep(years_vec, function(y) {
 tictoc::toc()
 
 # --- Manifest upload (idempotent -- overwrites release asset on each run) ----
-if (!opt$no_publish) tryCatch({
+if (!no_publish) tryCatch({
   source(file.path("R", "manifest_upload_helper.R"), local = TRUE)
   upload_nba_manifest(
-    manifest_path        = "nba/crosswalk/nba_player_crosswalk_in_data_repo.csv",
+    manifest_path        = manifest_path,
     release_tag          = "nba_crosswalk",
     file_name            = "nba_player_crosswalk_in_data_repo",
     sportsdataverse_type = "player crosswalk manifest",

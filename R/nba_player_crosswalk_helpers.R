@@ -4,6 +4,8 @@
 # xw_build_player_crosswalk() (bottom) is the twin of reshapers.crosswalk_from_archive's
 # player leg; tests/r/player_crosswalk_parity.R checks it against the committed seasons.
 
+suppressPackageStartupMessages(library(dplyr))
+
 # Worst unmatched share (nba_player_id NA) a season may publish. Measured
 # 2026-12-13 on the 2002-2027 release with the carry applied: worst 2006 at
 # 9/532 (1.7%); before the carry 2010 was 31/546 (5.7%). Raise it only with a
@@ -83,7 +85,9 @@ xw_carry_player_ids <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
       match_keys = dplyr::if_else(.data$fill, "espn_athlete_id", .data$match_keys)
     ) %>%
     dplyr::select(-"fill", -"carry_id", -"carry_name", -"carry_conf")
-  cli::cli_alert_info("player crosswalk {y}: {sum(out$match_method == 'espn_id_carry')} rows carried from the other committed seasons")
+  cli::cli_alert_info(
+    "player crosswalk {y}: {sum(out$match_method == 'espn_id_carry')} rows carried from the other committed seasons"
+  )
   out
 }
 
@@ -110,7 +114,8 @@ xw_check_match_rate <- function(xwalk, y, today = Sys.Date()) {
 # R twin of sdv-py's player leg of _crosswalk_basketball_archive.build_archive_crosswalks
 # (pinned in uv.lock): ESPN schedule + game rosters against the stats.nba JSON archive,
 # matched per (game, team) block and voted into one row per ESPN athlete per team.
-# Fox and Yahoo legs stay NA. Every id is character; team ids are integer.
+# The builder leaves the Fox and Yahoo legs NA; xw_fill_alt_legs() keeps the committed
+# ones. Every id is character; team ids are integer.
 
 xw_jw_floor <- 0.92
 xw_team_pair_floor <- 0.5
@@ -141,8 +146,9 @@ xw_stats_root_default <- function() {
 xw_id_chr <- function(x, what) {
   if (is.integer(x)) return(as.character(x))
   if (is.character(x)) {
+    if (!all(grepl("^[0-9]+$", x[!is.na(x)]))) stop(glue::glue("{what}: non-digit id strings"), call. = FALSE)
     v <- suppressWarnings(as.integer(x))
-    if (any(is.na(v) & !is.na(x))) stop(glue::glue("{what}: non-integer id strings"), call. = FALSE)
+    if (any(is.na(v) & !is.na(x))) stop(glue::glue("{what}: id strings out of integer range"), call. = FALSE)
     return(as.character(v))
   }
   stop(glue::glue("{what}: expected an integer or character id, got {class(x)[1]}"), call. = FALSE)
@@ -288,7 +294,7 @@ xw_match_name_order <- function(m, l_id, l_key, r_id, r_key) {
 xw_vote_block_matches <- function(left, right, min_confidence = xw_jw_floor) {
   r_rows <- split(seq_len(nrow(right)), right$block)
   l_rows <- split(seq_len(nrow(left)), left$block)
-  game_pairs <- purrr::map_dfr(names(l_rows), function(b) {
+  game_pairs <- purrr::list_rbind(purrr::map(names(l_rows), function(b) {
     li <- l_rows[[b]]
     ri <- if (is.null(r_rows[[b]])) integer(0) else r_rows[[b]]
     m <- xw_fuzzy_block(left$name_key[li], left$jersey[li], right$id[ri], right$name_key[ri],
@@ -296,10 +302,10 @@ xw_vote_block_matches <- function(left, right, min_confidence = xw_jw_floor) {
     m <- xw_match_name_order(m, left$id[li], left$name_key[li], right$id[ri], right$name_key[ri])
     tibble::tibble(block = b, left_id = left$id[li], right_id = m$right_id,
                    match_method = m$match_method, match_confidence = m$match_confidence)
-  })
+  }))
   empty <- tibble::tibble(espn_team_id = integer(), espn_athlete_id = character(), right_id = character(),
                           match_method = character(), match_confidence = double())
-  if (nrow(game_pairs) == 0) return(empty)
+  if (is.null(game_pairs) || nrow(game_pairs) == 0) return(empty)
   game_pairs <- game_pairs %>%
     dplyr::inner_join(dplyr::select(left, "block", left_id = "id", "espn_team_id"),
                       by = c("block", "left_id"), relationship = "many-to-many", na_matches = "never") %>%
@@ -342,18 +348,25 @@ xw_load_json <- function(path) {
   jsonlite::parse_json(rawToChar(raw), simplifyVector = FALSE)
 }
 
-# Python's _text(): str(value).strip(), NA when empty.
-xw_text <- function(v) {
-  if (is.null(v) || length(v) != 1 || is.na(v)) return(NA_character_)
-  t <- trimws(as.character(v), whitespace = "[\\h\\v]")
-  if (nzchar(t)) t else NA_character_
+# One scalar of a parsed JSON object as character, NA when null or absent (clean it with xw_clean).
+xw_raw <- function(v) if (is.null(v) || length(v) != 1 || is.list(v)) NA_character_ else as.character(v)
+
+# xw_raw() of one key across a list of parsed JSON objects.
+xw_field <- function(objs, key) vapply(objs, function(o) xw_raw(o[[key]]), character(1))
+
+# Python's _text() over a character vector: str(value).strip(), NA when empty.
+xw_clean <- function(x) {
+  x <- trimws(x, whitespace = "[\\h\\v]")
+  x[!is.na(x) & !nzchar(x)] <- NA_character_
+  x
 }
 
 xw_result_rows <- function(payload, name) {
-  for (rs in payload$resultSets) {
-    if (is.list(rs) && identical(rs$name, name)) {
-      headers <- unlist(rs$headers)
-      return(lapply(rs$rowSet, function(r) stats::setNames(r, headers[seq_along(r)])))
+  if (!is.list(payload)) return(list())
+  for (rs in payload[["resultSets"]]) {
+    if (is.list(rs) && identical(rs[["name"]], name)) {
+      headers <- unlist(rs[["headers"]])
+      return(lapply(rs[["rowSet"]], function(r) stats::setNames(r, headers[seq_along(r)])))
     }
   }
   list()
@@ -362,68 +375,101 @@ xw_result_rows <- function(payload, name) {
 # read_stats_archive(), the games and players frames (teams are not used by the player leg).
 xw_read_stats_archive <- function(stats_root, season) {
   if (!dir.exists(stats_root)) stop(glue::glue("stats archive not found: {stats_root}"), call. = FALSE)
-  box_paths <- sort(list.files(file.path(stats_root, "boxscoretraditionalv3", season), "\\.json$", full.names = TRUE),
-                    method = "radix")
+  box_dir <- file.path(stats_root, "boxscoretraditionalv3", season)
+  if (!dir.exists(box_dir)) stop(glue::glue("no {season} box scores in the stats archive: {box_dir}"), call. = FALSE)
+  box_paths <- sort(list.files(box_dir, "\\.json$", full.names = TRUE), method = "radix")
   games <- vector("list", length(box_paths))
   players <- vector("list", length(box_paths))
   unreadable <- 0L
   for (k in seq_along(box_paths)) {
-    box <- tryCatch(xw_load_json(box_paths[k])$boxScoreTraditional, error = function(e) NULL)
-    if (!is.list(box) || is.null(box$gameId)) {
+    box <- tryCatch(xw_load_json(box_paths[k])[["boxScoreTraditional"]], error = function(e) NULL)
+    if (!is.list(box) || is.null(box[["gameId"]])) {
       unreadable <- unreadable + 1L
       next
     }
-    gid <- as.character(box$gameId)
-    games[[k]] <- list(nba_game_id = gid, nba_home_team_id = xw_text(box$homeTeamId),
-                       nba_away_team_id = xw_text(box$awayTeamId))
-    rows <- list()
+    gid <- as.character(box[["gameId"]])
+    games[[k]] <- list(nba_game_id = gid, nba_home_team_id = xw_raw(box[["homeTeamId"]]),
+                       nba_away_team_id = xw_raw(box[["awayTeamId"]]))
+    sides <- list()
     for (side in c("homeTeam", "awayTeam")) {
       team <- box[[side]]
-      tid <- xw_text(team$teamId)
-      if (is.na(tid)) next
-      for (pl in team$players) {
-        parts <- c(xw_text(pl$firstName), xw_text(pl$familyName))
-        name <- paste(parts[!is.na(parts)], collapse = " ")
-        rows[[length(rows) + 1]] <- list(
-          nba_game_id = gid, nba_team_id = tid, nba_player_id = xw_text(pl$personId),
-          nba_player_name = if (nzchar(name)) name else NA_character_,
-          nba_jersey_num = xw_text(pl$jerseyNum), nba_position = xw_text(pl$position)
-        )
-      }
+      tid <- xw_clean(xw_raw(team[["teamId"]]))
+      ps <- team[["players"]]
+      if (is.na(tid) || !length(ps)) next
+      sides[[side]] <- list(
+        nba_game_id = rep(gid, length(ps)), nba_team_id = rep(tid, length(ps)),
+        nba_player_id = xw_field(ps, "personId"), first = xw_field(ps, "firstName"),
+        family = xw_field(ps, "familyName"), nba_jersey_num = xw_field(ps, "jerseyNum"),
+        nba_position = xw_field(ps, "position")
+      )
     }
-    players[[k]] <- data.table::rbindlist(rows)
+    players[[k]] <- data.table::rbindlist(sides)
   }
   if (unreadable) cli::cli_alert_warning("nba {season}: {unreadable} unreadable box score files skipped")
 
   # Game date: boxscoresummaryv2 (the last file for an id wins), then the game log fills the rest.
   dates <- character(0)
+  bad_meta <- 0L
   for (path in sort(list.files(file.path(stats_root, "boxscoresummaryv2", season), "\\.json$", full.names = TRUE),
                     method = "radix")) {
-    rows <- tryCatch(xw_result_rows(xw_load_json(path), "GameSummary"), error = function(e) list())
+    rows <- tryCatch(xw_result_rows(xw_load_json(path), "GameSummary"), error = function(e) NULL)
+    if (is.null(rows)) {
+      bad_meta <- bad_meta + 1L
+      next
+    }
     if (!length(rows)) next
-    sid <- xw_text(rows[[1]]$GAME_ID)
-    if (!is.na(sid)) dates[[sid]] <- substr(xw_text(rows[[1]]$GAME_DATE_EST), 1, 10)
+    sid <- xw_clean(xw_raw(rows[[1]][["GAME_ID"]]))
+    if (!is.na(sid)) dates[[sid]] <- substr(xw_clean(xw_raw(rows[[1]][["GAME_DATE_EST"]])), 1, 10)
   }
   for (name in c("regular-season.json", "playoffs.json")) {
     path <- file.path(stats_root, "leaguegamelog", season, name)
     if (!file.exists(path)) next
-    rows <- tryCatch(xw_result_rows(xw_load_json(path), "LeagueGameLog"), error = function(e) list())
-    for (row in rows) {
-      lid <- xw_text(row$GAME_ID)
-      if (!is.na(lid) && is.na(dates[lid])) dates[[lid]] <- substr(xw_text(row$GAME_DATE), 1, 10)
+    rows <- tryCatch(xw_result_rows(xw_load_json(path), "LeagueGameLog"), error = function(e) NULL)
+    if (is.null(rows)) {
+      bad_meta <- bad_meta + 1L
+      next
     }
+    # a game still dateless takes its first dated log row
+    log <- data.frame(lid = xw_clean(xw_field(rows, "GAME_ID")),
+                      date = substr(xw_clean(xw_field(rows, "GAME_DATE")), 1, 10))
+    log <- log[!is.na(log$lid) & !is.na(log$date), ]
+    log <- log[!duplicated(log$lid), ]
+    need <- is.na(dates[log$lid])
+    dates[log$lid[need]] <- log$date[need]
   }
+  if (bad_meta) cli::cli_alert_warning("nba {season}: {bad_meta} unreadable summary / game log files skipped")
+
   games <- data.table::rbindlist(games)
   if (!nrow(games)) {
     games <- tibble::tibble(nba_game_id = character(), nba_home_team_id = character(), nba_away_team_id = character())
   }
-  games$game_date <- as.Date(unname(dates[games$nba_game_id]), format = "%Y-%m-%d")
+  games$nba_home_team_id <- xw_clean(games$nba_home_team_id)
+  games$nba_away_team_id <- xw_clean(games$nba_away_team_id)
+  raw_dates <- unname(dates[games$nba_game_id])
+  games$game_date <- as.Date(raw_dates, format = "%Y-%m-%d")
+  bad <- !is.na(raw_dates) & is.na(games$game_date)
+  if (any(bad)) {
+    stop(glue::glue("nba {season}: unparseable stats game dates, e.g. {raw_dates[bad][1]}"), call. = FALSE)
+  }
   players <- data.table::rbindlist(players)
   if (!nrow(players)) {
     players <- tibble::tibble(nba_game_id = character(), nba_team_id = character(), nba_player_id = character(),
-                              nba_player_name = character(), nba_jersey_num = character(), nba_position = character())
+                              first = character(), family = character(), nba_jersey_num = character(),
+                              nba_position = character())
   }
-  list(games = tibble::as_tibble(games), players = tibble::as_tibble(players))
+  first <- xw_clean(players$first)
+  family <- xw_clean(players$family)
+  players <- tibble::tibble(
+    nba_game_id = players$nba_game_id,
+    nba_team_id = players$nba_team_id,
+    nba_player_id = xw_clean(players$nba_player_id),
+    nba_player_name = dplyr::case_when(
+      is.na(first) ~ family, is.na(family) ~ first, .default = paste(first, family)
+    ),
+    nba_jersey_num = xw_clean(players$nba_jersey_num),
+    nba_position = xw_clean(players$nba_position)
+  )
+  list(games = tibble::as_tibble(games), players = players)
 }
 
 # _pair_teams: stats team -> ESPN team by (date, side) co-occurrence, greedy one-to-one;
@@ -474,12 +520,12 @@ xw_pair_exhibition_by_roster <- function(pairs, espn_games, rosters, stats) {
   ) %>%
     dplyr::filter(!is.na(.data$espn_team_id), !(.data$espn_team_id %in% used_e)) %>%
     dplyr::inner_join(dplyr::select(espn_games, "espn_game_id", "game_date"), by = "espn_game_id",
-                      relationship = "many-to-many", na_matches = "never")
+                      relationship = "many-to-one", na_matches = "never")
   s <- stats$players %>%
     dplyr::select("nba_game_id", "nba_team_id", name = "nba_player_name") %>%
     dplyr::filter(!is.na(.data$nba_team_id), !(.data$nba_team_id %in% used_s)) %>%
     dplyr::inner_join(dplyr::select(stats$games, "nba_game_id", "game_date"), by = "nba_game_id",
-                      relationship = "many-to-many", na_matches = "never")
+                      relationship = "many-to-one", na_matches = "never")
   if (nrow(e) == 0 || nrow(s) == 0) return(pairs)
   e$key <- xw_normalize_name(e$name)
   s$key <- xw_normalize_name(s$name)
@@ -575,7 +621,7 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
   ) %>%
     dplyr::filter(!is.na(.data$espn_athlete_id), !is.na(.data$espn_team_id)) %>%
     dplyr::left_join(dplyr::select(espn_games, "espn_game_id", "game_date"), by = "espn_game_id",
-                     na_matches = "never")
+                     relationship = "many-to-one", na_matches = "never")
 
   left <- espn %>%
     dplyr::inner_join(matched, by = "espn_game_id", relationship = "many-to-many", na_matches = "never") %>%
@@ -587,7 +633,7 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
             is.character(matched$nba_game_id))
   right <- stats$players %>%
     dplyr::inner_join(matched, by = "nba_game_id", relationship = "many-to-many", na_matches = "never") %>%
-    dplyr::inner_join(to_espn, by = "nba_team_id", na_matches = "never") %>%
+    dplyr::inner_join(to_espn, by = "nba_team_id", relationship = "many-to-one", na_matches = "never") %>%
     dplyr::transmute(block = paste(.data$espn_game_id, .data$espn_team_id, sep = "|"), id = .data$nba_player_id,
                      name_key = xw_normalize_name(.data$nba_player_name), jersey = .data$nba_jersey_num)
 
@@ -598,8 +644,8 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
   latest_espn <- latest_espn[!duplicated(latest_espn[keys], fromLast = TRUE), ]
   stats_latest <- stats$players %>%
     dplyr::left_join(dplyr::select(stats$games, "nba_game_id", "game_date"), by = "nba_game_id",
-                     relationship = "many-to-many", na_matches = "never") %>%
-    dplyr::inner_join(to_espn, by = "nba_team_id", na_matches = "never")
+                     relationship = "many-to-one", na_matches = "never") %>%
+    dplyr::inner_join(to_espn, by = "nba_team_id", relationship = "many-to-one", na_matches = "never")
   stats_latest <- stats_latest[order(stats_latest$game_date, na.last = FALSE), ]
   stats_latest <- stats_latest[!duplicated(stats_latest[c("nba_player_id", "espn_team_id")], fromLast = TRUE),
                                c("nba_player_id", "espn_team_id", "nba_player_name", "nba_jersey_num", "nba_position")]
@@ -607,8 +653,9 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
             is.integer(best$espn_team_id), is.integer(latest_espn$espn_team_id))
 
   out <- latest_espn %>%
-    dplyr::left_join(best, by = keys, na_matches = "never") %>%
-    dplyr::left_join(stats_latest, by = c("nba_player_id", "espn_team_id"), na_matches = "never") %>%
+    dplyr::left_join(best, by = keys, relationship = "one-to-one", na_matches = "never") %>%
+    dplyr::left_join(stats_latest, by = c("nba_player_id", "espn_team_id"), relationship = "many-to-one",
+                     na_matches = "never") %>%
     dplyr::mutate(
       season = as.integer(y),
       player_name = xw_normalize_name(.data$espn_full_name),
@@ -620,4 +667,27 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
     dplyr::filter(.data$espn_team_id %in% xw_franchise_team_ids(espn_games)) %>%
     dplyr::arrange(.data$espn_team_id, !is.na(.data$espn_full_name), .data$espn_full_name, .data$espn_athlete_id)
   out[names(xw_player_schema)]
+}
+
+xw_alt_columns <- c("fox_athlete_id", "fox_player", "fox_jersey", "fox_position_group",
+                    "yahoo_player_id", "yahoo_player_name")
+
+# Keep the committed season's Fox / Yahoo player legs (filled by the Python stage from the
+# alt data) where the R build leaves them NA, matched on (espn_team_id, espn_athlete_id):
+# a non-NA built value wins. The player twin of reshapers.carry_fox_game_legs; with no
+# committed file the columns stay as built.
+xw_fill_alt_legs <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
+  path <- file.path(xw_dir, glue::glue("nba_player_crosswalk_{y}.parquet"))
+  if (!file.exists(path)) return(xwalk)
+  keys <- c("espn_team_id", "espn_athlete_id")
+  prev <- as.data.frame(arrow::read_parquet(path, col_select = dplyr::all_of(c(keys, xw_alt_columns))))
+  ok <- is.integer(prev$espn_team_id) && is.integer(xwalk$espn_team_id) &&
+    is.character(prev$espn_athlete_id) && is.character(xwalk$espn_athlete_id) &&
+    all(vapply(prev[xw_alt_columns], is.character, logical(1)))
+  if (!ok) stop(glue::glue("{basename(path)}: key or Fox / Yahoo column types differ from the build"), call. = FALSE)
+  prev <- prev[!is.na(prev$espn_team_id) & !is.na(prev$espn_athlete_id), ]
+  hit <- dplyr::left_join(xwalk[keys], prev, by = keys, relationship = "many-to-one", na_matches = "never")
+  for (col in xw_alt_columns) xwalk[[col]] <- dplyr::coalesce(xwalk[[col]], hit[[col]])
+  cli::cli_alert_info("player crosswalk {y}: Fox / Yahoo legs kept from {basename(path)}")
+  xwalk
 }

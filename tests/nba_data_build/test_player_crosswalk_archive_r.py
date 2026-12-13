@@ -1,7 +1,9 @@
 """The R archive player crosswalk (R/nba_player_crosswalk_helpers.R) agrees with sdv-py's.
 
-The synthetic test runs in CI (skipped without Rscript and the R packages); the archive test
-rebuilds one real season in R and compares it to the committed Python-built parquet.
+The Python half of the synthetic tests runs in CI; the R half is local-only, because the CI
+runner has no R (``_r_ready()`` is false there and those tests skip after the Python
+asserts). The archive tests rebuild real seasons in R and compare every column with the
+committed Python-built parquet; they also need the local stats archive.
 """
 
 from __future__ import annotations
@@ -158,19 +160,95 @@ STATS_ROOT = Path(
 )
 
 
-@pytest.mark.archive
-def test_r_archive_build_matches_the_committed_python_season() -> None:
-    """2010 rebuilt in R from the archive (then carried) equals the committed parquet (commit 83d1522b)."""
+FILL_DRIVER = """
+args <- commandArgs(trailingOnly = TRUE)
+suppressPackageStartupMessages(library(dplyr))
+source(args[1])
+built <- as.data.frame(arrow::read_parquet(args[2]))
+arrow::write_parquet(xw_fill_alt_legs(built, 2027L, xw_dir = args[3]), args[4])
+arrow::write_parquet(xw_fill_alt_legs(built, 2026L, xw_dir = args[3]), args[5])
+"""
+ALT = [
+    "fox_athlete_id",
+    "fox_player",
+    "fox_jersey",
+    "fox_position_group",
+    "yahoo_player_id",
+    "yahoo_player_name",
+]
+
+
+def test_r_fill_alt_legs_keeps_the_committed_fox_and_yahoo_legs(tmp_path: Path) -> None:
+    """A built NA takes the committed value, a built value wins, an unknown key stays NA."""
     if not _r_ready():
         pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
-    if not (STATS_ROOT / "boxscoretraditionalv3" / "2010").is_dir():
+    key_schema = {"espn_team_id": pl.Int32, "espn_athlete_id": pl.String}
+    built = (
+        pl.DataFrame(
+            {
+                "espn_team_id": [1, 1, 2],
+                "espn_athlete_id": ["10", "11", "12"],
+                "season": [2027] * 3,
+            },
+            schema={**key_schema, "season": pl.Int32},
+        )
+        .with_columns(*[pl.lit(None, pl.String).alias(c) for c in ALT])
+        .with_columns(
+            pl.when(pl.col("espn_athlete_id") == "11")
+            .then(pl.lit("r11"))
+            .otherwise(None)
+            .alias("fox_player")
+        )
+    )
+    committed = pl.DataFrame(
+        {"espn_team_id": [1, 1, 3], "espn_athlete_id": ["10", "11", "12"]}, schema=key_schema
+    ).with_columns(*[(pl.lit(c + "_") + pl.col("espn_athlete_id")).alias(c) for c in ALT])
+    paths = {k: tmp_path / f"{k}.parquet" for k in ("built", "filled", "nofile")}
+    built.write_parquet(paths["built"])
+    committed.write_parquet(tmp_path / "nba_player_crosswalk_2027.parquet")
+    driver = tmp_path / "fill.R"
+    driver.write_text(FILL_DRIVER)
+    subprocess.run(
+        [
+            "Rscript",
+            str(driver),
+            str(R_HELPERS),
+            str(paths["built"]),
+            str(tmp_path),
+            str(paths["filled"]),
+            str(paths["nofile"]),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    got = pl.read_parquet(paths["filled"])
+    assert got["fox_athlete_id"].to_list() == ["fox_athlete_id_10", "fox_athlete_id_11", None]
+    assert got["yahoo_player_name"].to_list() == [
+        "yahoo_player_name_10",
+        "yahoo_player_name_11",
+        None,
+    ]
+    assert got["fox_player"].to_list() == ["fox_player_10", "r11", None]
+    assert got.drop(ALT).equals(built.drop(ALT))
+    # no committed file for the season: the columns stay as built
+    assert pl.read_parquet(paths["nofile"]).equals(built)
+
+
+@pytest.mark.archive
+@pytest.mark.parametrize("season", [2010, 2019])
+def test_r_archive_build_matches_the_committed_python_season(season: int) -> None:
+    """The season rebuilt in R from the archive (carried, Fox / Yahoo filled) equals the
+    committed parquet (commit 83d1522b) in every column and in row order."""
+    if not _r_ready():
+        pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
+    if not (STATS_ROOT / "boxscoretraditionalv3" / str(season)).is_dir():
         pytest.skip(f"needs the stats archive at {STATS_ROOT}")
     res = subprocess.run(
         [
             "Rscript",
             "tests/r/player_crosswalk_parity.R",
             "--seasons",
-            "2010",
+            str(season),
             "--stats_root",
             str(STATS_ROOT),
         ],
@@ -178,4 +256,5 @@ def test_r_archive_build_matches_the_committed_python_season() -> None:
         capture_output=True,
         text=True,
     )
+    print(res.stdout)  # the per-season parity table, shown with pytest -s
     assert res.returncode == 0 and "PARITY OK" in res.stdout, res.stdout + res.stderr
