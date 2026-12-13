@@ -182,8 +182,21 @@ R_HELPERS = Path(__file__).resolve().parents[2] / "R" / "nba_player_crosswalk_he
 
 
 def test_r_and_python_ceilings_agree() -> None:
-    m = re.search(r"^xw_max_unmatched_share <- ([0-9.]+)$", R_HELPERS.read_text(), re.M)
-    assert m and float(m.group(1)) == reshapers.MAX_PLAYER_UNMATCHED_SHARE
+    text = R_HELPERS.read_text()
+    for r_name, py in (
+        ("xw_max_unmatched_share", reshapers.MAX_PLAYER_UNMATCHED_SHARE),
+        ("xw_max_unmatched_share_in_progress", reshapers.MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS),
+    ):
+        m = re.search(rf"^{r_name} <- ([0-9.]+)$", text, re.M)
+        assert m and float(m.group(1)) == py, r_name
+
+
+def _r_ready() -> bool:
+    """Rscript with arrow + dplyr installed (a bare runner may have R without them)."""
+    if shutil.which("Rscript") is None:
+        return False
+    probe = ["Rscript", "-e", "library(arrow); library(dplyr)"]
+    return subprocess.run(probe, capture_output=True).returncode == 0
 
 
 R_DRIVER = """
@@ -208,7 +221,7 @@ def _r_carry(tmp_path: Path, d: pl.DataFrame, season: int, xw_dir: Path) -> pl.D
     return pl.read_parquet(dst)
 
 
-@pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs Rscript with dplyr + arrow")
+@pytest.mark.skipif(not _r_ready(), reason="needs Rscript with dplyr + arrow")
 def test_r_twin_matches_python_on_the_real_fixtures_and_the_rule_cases(tmp_path: Path) -> None:
     cols = [
         "espn_athlete_id",
@@ -253,15 +266,39 @@ def test_gate_passes_the_carried_season_and_fails_a_regressed_one(tmp_path: Path
         reshapers.check_player_match_rate(d, 2010)  # 5.7% uncarried
 
 
+def test_gate_gives_the_in_progress_season_its_own_ceiling() -> None:
+    from sportsdataverse.nba import most_recent_nba_season
+
+    now = most_recent_nba_season()
+    d = _season(2010)  # 31/546 = 5.7%: over 3%, under the in-progress 15%
+    reshapers.check_player_match_rate(d, now)
+    with pytest.raises(ValueError, match="in-progress ceiling"):
+        reshapers.check_player_match_rate(
+            d.with_columns(pl.lit(None, pl.String).alias("nba_player_id")), now
+        )
+
+
+def test_carry_treats_a_stats_id_held_by_a_null_espn_row_as_taken(tmp_path: Path) -> None:
+    root = tmp_path / "nba"
+    (root / "crosswalk" / "parquet").mkdir(parents=True)
+    _write(root, 2009, [_row("1", "100", 2009)])
+    d = pl.DataFrame(
+        [_row("1", None), {**_row("x", "100"), "espn_athlete_id": None}], schema_overrides=SCHEMA
+    )
+    assert reshapers.carry_player_ids(d, root, 2010).equals(d)
+
+
+@pytest.mark.parametrize("from_archive", [True, False])
 def test_build_season_raises_before_writing_a_season_over_the_ceiling(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, from_archive
 ) -> None:
     base = _tree(tmp_path, seasons=())
     bad = _season(2010).with_columns(pl.lit(None, pl.String).alias("nba_player_id"))
     monkeypatch.setattr(reshapers, "crosswalk_from_archive", lambda *a, **k: bad)
+    monkeypatch.setitem(reshapers.SEASON_BUILDERS, "player_crosswalk", lambda *a, **k: bad)
     with pytest.raises(build.BuildError, match="player_crosswalk 2010"):
         build.build_season(
-            "player_crosswalk", 2010, base=base, from_archive=True, archive_root=base
+            "player_crosswalk", 2010, base=base, from_archive=from_archive, archive_root=base
         )
     assert not list((base / "crosswalk" / "parquet").glob("*.parquet"))
 

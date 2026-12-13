@@ -37,19 +37,23 @@ git pull -q --ff-only 9>&- || fail "git pull --ff-only failed"
 base="../$LG"; mode=--publish
 if [ "$DRY" = 1 ]; then base=$(mktemp -d); mode=--dry-run; fi
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
+# A failed dataset writes nothing, but the ones before it are already written and published:
+# stop there, still commit those (a dirty tree makes every later run refuse), then exit 1.
+bad=
 for ds in team_crosswalk schedule_crosswalk player_crosswalk; do
   (cd python && uv run --quiet python -m ${LG}_data_build --dataset "$ds" -s "$YR" -e "$YR" \
      --from-archive --archive-root "../$LG" --base "$base" "$mode") 9>&- \
-    || fail "$ds $YR failed"
+    || { bad="$ds $YR failed"; echo "::error ::$bad"; break; }
 done
-[ "$DRY" = 1 ] && { echo "dry run: wrote $base/crosswalk, no commit"; echo "EXIT=0"; exit 0; }
+finish() { [ -z "$bad" ] || fail "$bad ($*)"; echo "EXIT=0"; exit 0; }
+[ "$DRY" = 1 ] && { echo "dry run: wrote $base/crosswalk, no commit"; finish "dry run"; }
 
 # .rds is gitignored and unmatched/ stays local: commit the parquet + manifests only.
 git add -- "$LG/crosswalk/parquet" "$LG"/crosswalk/*_in_data_repo.csv
-git diff --cached --quiet && { echo "crosswalks unchanged"; echo "EXIT=0"; exit 0; }
+git diff --cached --quiet && { echo "crosswalks unchanged"; finish "nothing else changed"; }
 git commit -q -m "$PREFIX Data Updated (Start: $YR End: $YR)" 9>&- || fail "commit failed"
 for attempt in 1 2 3; do   # daily_nba.yml may push meanwhile; rebase --merge (parquet blobs)
-  git push -q origin HEAD 9>&- && { echo "pushed $PREFIX $YR crosswalks"; echo "EXIT=0"; exit 0; }
+  git push -q origin HEAD 9>&- && { echo "pushed $PREFIX $YR crosswalks"; finish "pushed the ones before it"; }
   git fetch -q origin main 9>&- && git rebase -q --merge origin/main 9>&- \
     || { git rebase --abort 2>/dev/null; fail "cannot rebase onto origin/main"; }
 done

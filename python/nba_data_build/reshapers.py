@@ -673,6 +673,12 @@ NBA_PLAYER_LEG = ("nba_player_id", "nba_player_name")
 #: carried season; raise it only with a new measurement, never to pass a build.
 MAX_PLAYER_UNMATCHED_SHARE = 0.03
 
+#: The ceiling for the in-progress season (``season >= most_recent_nba_season()``), whose
+#: opening-week builds match fewer players: replaying the 71 committed 2027 builds with the carry,
+#: 10 builds from 2026-10-21 to 10-30 ran 4.2-11.1% unmatched, then <= 0.4% from 10-31 on. 15%
+#: passes that opening week and still stops a broken matcher (10-21's first build was 100%).
+MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS = 0.15
+
 
 def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.DataFrame:
     """Fill unmatched player rows from the same ESPN athlete's match in the other committed seasons.
@@ -794,16 +800,21 @@ def check_player_match_rate(out: pl.DataFrame, season: int) -> None:
     """Raise ``ValueError`` when a player crosswalk season's unmatched share exceeds the ceiling.
 
     Unmatched means ``nba_player_id`` is null (the ESPN -> stats.nba leg). The ceiling is
-    :data:`MAX_PLAYER_UNMATCHED_SHARE`; an empty frame passes (the caller handles 0 rows).
+    :data:`MAX_PLAYER_UNMATCHED_SHARE`, or :data:`MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS` for the
+    in-progress season; an empty frame passes (the caller handles 0 rows).
     """
+    from sportsdataverse.nba import most_recent_nba_season
+
     if out.height == 0:
         return
+    in_progress = season >= most_recent_nba_season()
+    ceiling = MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS if in_progress else MAX_PLAYER_UNMATCHED_SHARE
     miss = out["nba_player_id"].null_count()
     share = miss / out.height
-    if share > MAX_PLAYER_UNMATCHED_SHARE:
+    if share > ceiling:
         raise ValueError(
             f"player_crosswalk {season}: {miss}/{out.height} rows ({share:.1%}) have no nba_player_id,"
-            f" over the {MAX_PLAYER_UNMATCHED_SHARE:.0%} ceiling"
+            f" over the {ceiling:.0%} {'in-progress ' if in_progress else ''}ceiling"
             " (an --from-archive build lists them in crosswalk/unmatched/)"
         )
     log.info("player_crosswalk %s: %d/%d unmatched (%.1f%%)", season, miss, out.height, 100 * share)
