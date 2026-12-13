@@ -662,6 +662,135 @@ def carry_fox_game_legs(out: pl.DataFrame, archive_root: Path, season: int) -> p
     return out
 
 
+#: The player crosswalk's stats.nba leg, filled together by :func:`carry_player_ids`.
+NBA_PLAYER_LEG = ("nba_player_id", "nba_player_name")
+
+#: Worst unmatched share (``nba_player_id`` null) a player crosswalk season may publish, per
+#: :func:`check_player_match_rate`. Measured 2026-12-13 on the 2002-2027 release with the carry
+#: applied: worst seasons 2006 at 9/532 (1.7%) and 2008/2010 at 9/546 (1.6%); before the carry the
+#: worst was 2010 at 31/546 (5.7%). The ceiling leaves about 1.3 points of headroom over the worst
+#: carried season; raise it only with a new measurement, never to pass a build.
+MAX_PLAYER_UNMATCHED_SHARE = 0.03
+
+
+def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.DataFrame:
+    """Fill unmatched player rows from the same ESPN athlete's match in the other committed seasons.
+
+    A row with no stats.nba match in ``season`` (an ESPN roster stint with no stats box line, or a
+    name the season's matcher could not pair) takes ``nba_player_id``/``nba_player_name`` from
+    ``crosswalk/parquet/nba_player_crosswalk_*.parquet`` under ``archive_root``, excluding
+    ``season`` itself. An ESPN id is carried only when every committed season maps it to the
+    same single stats id, and never onto a stats id another ESPN athlete already holds in
+    ``season``. Carried rows get ``match_method="espn_id_carry"``, ``match_keys="espn_athlete_id"``
+    and the source rows' lowest confidence. Seasons with no other committed file return ``out`` unchanged.
+    """
+    paths = sorted(
+        p
+        for p in (Path(archive_root) / "crosswalk" / "parquet").glob(
+            "nba_player_crosswalk_*.parquet"
+        )
+        if p.stem.rsplit("_", 1)[1] != str(season)
+    )
+    if not paths or "espn_athlete_id" not in out.columns:
+        return out
+    key = out.schema["espn_athlete_id"]
+    prev = pl.concat(
+        [
+            pl.read_parquet(p, columns=["espn_athlete_id", *NBA_PLAYER_LEG, "match_confidence"])
+            for p in paths
+        ],
+        how="vertical_relaxed",
+    )
+    if (
+        prev.schema["espn_athlete_id"] != key
+        or prev.schema["nba_player_id"] != out.schema["nba_player_id"]
+    ):
+        raise TypeError(
+            f"player crosswalk id dtypes: committed {prev.schema} vs rebuilt {out.schema}"
+        )
+    prev = (
+        prev.filter(pl.col("nba_player_id").is_not_null())
+        .group_by("espn_athlete_id")
+        .agg(
+            pl.col("nba_player_id").n_unique().alias("__n"),
+            pl.col("nba_player_id").first().alias("__id"),
+            pl.col("nba_player_name").drop_nulls().last().alias("__name"),
+            pl.col("match_confidence").min().alias("__conf"),
+        )
+        .filter(pl.col("__n") == 1)  # an ESPN id the seasons disagree on carries nothing
+        .drop("__n")
+    )
+    held = (
+        out.filter(pl.col("nba_player_id").is_not_null())
+        .select(pl.col("nba_player_id").alias("__id"), pl.col("espn_athlete_id").alias("__holder"))
+        .unique()
+    )
+    cand = (
+        out.filter(pl.col("nba_player_id").is_null() & pl.col("espn_athlete_id").is_not_null())
+        .select("espn_athlete_id")
+        .unique()
+        .join(prev, on="espn_athlete_id", how="inner")
+        .join(held, on="__id", how="left")
+        # the stats id is free in this season, or already held by this same ESPN athlete
+        .filter(pl.col("__holder").is_null() | (pl.col("__holder") == pl.col("espn_athlete_id")))
+        .drop("__holder")
+        .unique("espn_athlete_id")
+    )
+    if cand.height == 0:
+        return out
+    fill = pl.col("nba_player_id").is_null() & pl.col("__id").is_not_null()
+    out = (
+        out.join(cand, on="espn_athlete_id", how="left", maintain_order="left")
+        .with_columns(
+            pl.when(fill)
+            .then(pl.col("__id"))
+            .otherwise(pl.col("nba_player_id"))
+            .alias("nba_player_id"),
+            pl.when(fill)
+            .then(pl.col("__name"))
+            .otherwise(pl.col("nba_player_name"))
+            .alias("nba_player_name"),
+            pl.when(fill)
+            .then(pl.lit("espn_id_carry"))
+            .otherwise(pl.col("match_method"))
+            .alias("match_method"),
+            pl.when(fill)
+            .then(pl.col("__conf"))
+            .otherwise(pl.col("match_confidence"))
+            .alias("match_confidence"),
+            pl.when(fill)
+            .then(pl.lit("espn_athlete_id"))
+            .otherwise(pl.col("match_keys"))
+            .alias("match_keys"),
+        )
+        .drop("__id", "__name", "__conf")
+    )
+    log.info(
+        "player_crosswalk %s: %d unmatched rows carried from the other committed seasons",
+        season,
+        out.filter(pl.col("match_method") == "espn_id_carry").height,
+    )
+    return out
+
+
+def check_player_match_rate(out: pl.DataFrame, season: int) -> None:
+    """Raise ``ValueError`` when a player crosswalk season's unmatched share exceeds the ceiling.
+
+    Unmatched means ``nba_player_id`` is null (the ESPN -> stats.nba leg). The ceiling is
+    :data:`MAX_PLAYER_UNMATCHED_SHARE`; an empty frame passes (the caller handles 0 rows).
+    """
+    if out.height == 0:
+        return
+    miss = out["nba_player_id"].null_count()
+    share = miss / out.height
+    if share > MAX_PLAYER_UNMATCHED_SHARE:
+        raise ValueError(
+            f"player_crosswalk {season}: {miss}/{out.height} rows ({share:.1%}) have no nba_player_id,"
+            f" over the {MAX_PLAYER_UNMATCHED_SHARE:.0%} ceiling; see crosswalk/unmatched/"
+        )
+    log.info("player_crosswalk %s: %d/%d unmatched (%.1f%%)", season, miss, out.height, 100 * share)
+
+
 #: The private hoopR-nba-alt-data checkout (parsed Fox / Yahoo history), a sibling by default.
 ALT_DATA_ROOT = Path(__file__).resolve().parents[3] / "hoopR-nba-alt-data"
 

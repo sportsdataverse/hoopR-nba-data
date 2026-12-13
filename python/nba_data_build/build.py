@@ -147,9 +147,17 @@ def build_season(
                 archive_root=Path(archive_root or base),
                 stats_root=Path(stats_root) if stats_root else None,
             )
-            io.write_unmatched(out, spec, season, base=base)
         else:
             out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
+        if dataset == "player_crosswalk" and not fill_alt:
+            out = reshapers.carry_player_ids(out, Path(archive_root or base), season)
+        if from_archive:
+            io.write_unmatched(out, spec, season, base=base)
+        if dataset == "player_crosswalk" and not fill_alt:
+            try:
+                reshapers.check_player_match_rate(out, season)
+            except ValueError as e:
+                raise BuildError(str(e)) from e
         if out.height == 0:
             log.warning(
                 "%s %s: season-level build produced 0 rows; nothing written", dataset, season
