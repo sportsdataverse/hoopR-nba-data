@@ -7,6 +7,8 @@ nba_player_id (5.7%); carrying from 2009 and 2011 alone leaves 11.
 
 from __future__ import annotations
 
+import datetime
+import functools
 import re
 import shutil
 import subprocess
@@ -185,12 +187,15 @@ def test_r_and_python_ceilings_agree() -> None:
     text = R_HELPERS.read_text()
     for r_name, py in (
         ("xw_max_unmatched_share", reshapers.MAX_PLAYER_UNMATCHED_SHARE),
-        ("xw_max_unmatched_share_in_progress", reshapers.MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS),
+        ("xw_max_unmatched_share_opening", reshapers.MAX_PLAYER_UNMATCHED_SHARE_OPENING),
     ):
         m = re.search(rf"^{r_name} <- ([0-9.]+)$", text, re.M)
         assert m and float(m.group(1)) == py, r_name
+    month, day = reshapers.OPENING_WEEKS_END
+    assert f'xw_opening_weeks_end <- "{month:02d}-{day:02d}"' in text
 
 
+@functools.cache
 def _r_ready() -> bool:
     """Rscript with arrow + dplyr installed (a bare runner may have R without them)."""
     if shutil.which("Rscript") is None:
@@ -221,8 +226,9 @@ def _r_carry(tmp_path: Path, d: pl.DataFrame, season: int, xw_dir: Path) -> pl.D
     return pl.read_parquet(dst)
 
 
-@pytest.mark.skipif(not _r_ready(), reason="needs Rscript with dplyr + arrow")
 def test_r_twin_matches_python_on_the_real_fixtures_and_the_rule_cases(tmp_path: Path) -> None:
+    if not _r_ready():
+        pytest.skip("needs Rscript with dplyr + arrow")
     cols = [
         "espn_athlete_id",
         "nba_player_id",
@@ -266,16 +272,14 @@ def test_gate_passes_the_carried_season_and_fails_a_regressed_one(tmp_path: Path
         reshapers.check_player_match_rate(d, 2010)  # 5.7% uncarried
 
 
-def test_gate_gives_the_in_progress_season_its_own_ceiling() -> None:
-    from sportsdataverse.nba import most_recent_nba_season
-
-    now = most_recent_nba_season()
-    d = _season(2010)  # 31/546 = 5.7%: over 3%, under the in-progress 15%
-    reshapers.check_player_match_rate(d, now)
-    with pytest.raises(ValueError, match="in-progress ceiling"):
-        reshapers.check_player_match_rate(
-            d.with_columns(pl.lit(None, pl.String).alias("nba_player_id")), now
-        )
+def test_gate_loosens_only_for_the_opening_weeks() -> None:
+    d = _season(2010)  # 31/546 = 5.7%: over 3%, under the opening 15%
+    reshapers.check_player_match_rate(d, 2010, today=datetime.date(2009, 11, 14))
+    with pytest.raises(ValueError, match="over the 3% ceiling"):
+        reshapers.check_player_match_rate(d, 2010, today=datetime.date(2009, 11, 15))
+    empty_leg = d.with_columns(pl.lit(None, pl.String).alias("nba_player_id"))
+    with pytest.raises(ValueError, match="opening-weeks ceiling"):
+        reshapers.check_player_match_rate(empty_leg, 2010, today=datetime.date(2009, 10, 21))
 
 
 def test_carry_treats_a_stats_id_held_by_a_null_espn_row_as_taken(tmp_path: Path) -> None:

@@ -8,9 +8,11 @@
 # new measurement, never to pass a build. Same value as Python's
 # MAX_PLAYER_UNMATCHED_SHARE.
 xw_max_unmatched_share <- 0.03
-# The in-progress season's ceiling (opening-week builds of 2027 ran 4.2-11.1%
-# with the carry). Same value as Python's MAX_PLAYER_UNMATCHED_SHARE_IN_PROGRESS.
-xw_max_unmatched_share_in_progress <- 0.15
+# The ceiling for a season built before Nov 15 of its start year (opening-week
+# builds of 2027 ran 4.2-11.1% with the carry). Same values as Python's
+# MAX_PLAYER_UNMATCHED_SHARE_OPENING and OPENING_WEEKS_END.
+xw_max_unmatched_share_opening <- 0.15
+xw_opening_weeks_end <- "11-15"
 
 # Fill unmatched rows from the same ESPN athlete's match in the OTHER committed
 # seasons under `xw_dir`. Only matcher-paired rows are sources: a committed
@@ -84,12 +86,12 @@ xw_carry_player_ids <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
 }
 
 # stop() when the season's unmatched share is over the ceiling (an empty frame passes).
-xw_check_match_rate <- function(xwalk, y) {
+xw_check_match_rate <- function(xwalk, y, today = Sys.Date()) {
   n <- nrow(xwalk)
   if (n == 0) return(invisible(TRUE))
   miss <- sum(is.na(xwalk$nba_player_id))
-  ceiling <- if (y >= hoopR:::most_recent_nba_season()) {
-    xw_max_unmatched_share_in_progress
+  ceiling <- if (today < as.Date(paste0(y - 1, "-", xw_opening_weeks_end))) {
+    xw_max_unmatched_share_opening
   } else {
     xw_max_unmatched_share
   }

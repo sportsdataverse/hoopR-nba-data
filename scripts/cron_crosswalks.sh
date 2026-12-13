@@ -17,7 +17,8 @@ M=$((10#$(date +%m))); YR=$(date +%Y); [ "$M" -ge 10 ] && YR=$((YR + 1)); DRY=0 
 while getopts s:n flag; do
   case "$flag" in s) YR=$OPTARG;; n) DRY=1;; *) echo "usage: $0 [-s YYYY] [-n]" >&2; exit 2;; esac
 done
-fail() { echo "::error ::$*"; echo "EXIT=1"; exit 1; }
+bad=
+fail() { echo "::error ::$*${bad:+ [$bad]}"; echo "EXIT=1"; exit 1; }
 
 # The git_pull sweep runs `pull --rebase --autostash` over every repo; holding its lock makes
 # it skip a round instead of stashing this build's outputs. git children get 9>&- so a
@@ -37,15 +38,20 @@ git pull -q --ff-only 9>&- || fail "git pull --ff-only failed"
 base="../$LG"; mode=--publish
 if [ "$DRY" = 1 ]; then base=$(mktemp -d); mode=--dry-run; fi
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
-# A failed dataset writes nothing, but the ones before it are already written and published:
-# stop there, still commit those (a dirty tree makes every later run refuse), then exit 1.
-bad=
+# On a failed dataset, stop there but still commit the ones before it, already published (a
+# dirty tree makes every later run refuse), then exit 1. The failed one's own outputs are
+# restored first: a gate failure writes nothing, but a failed upload leaves a fresh parquet.
 for ds in team_crosswalk schedule_crosswalk player_crosswalk; do
   (cd python && uv run --quiet python -m ${LG}_data_build --dataset "$ds" -s "$YR" -e "$YR" \
-     --from-archive --archive-root "../$LG" --base "$base" "$mode") 9>&- \
-    || { bad="$ds $YR failed"; echo "::error ::$bad"; break; }
+     --from-archive --archive-root "../$LG" --base "$base" "$mode") 9>&- && continue
+  bad="$ds $YR failed"
+  [ "$DRY" = 1 ] || for f in "$LG/crosswalk/parquet/${LG}_${ds}_$YR.parquet" \
+      "$LG/crosswalk/${LG}_${ds}_in_data_repo.csv"; do   # restore, or drop a first-ever file
+    git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && git checkout -q -- "$f" || rm -f -- "$f"
+  done
+  break
 done
-finish() { [ -z "$bad" ] || fail "$bad ($*)"; echo "EXIT=0"; exit 0; }
+finish() { [ -z "$bad" ] || fail "$*"; echo "EXIT=0"; exit 0; }
 [ "$DRY" = 1 ] && { echo "dry run: wrote $base/crosswalk, no commit"; finish "dry run"; }
 
 # .rds is gitignored and unmatched/ stays local: commit the parquet + manifests only.
