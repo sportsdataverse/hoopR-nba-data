@@ -22,7 +22,20 @@ common = pytest.importorskip("sportsdataverse._common_crosswalk_basketball")
 
 REPO = Path(__file__).resolve().parents[2]
 R_HELPERS = REPO / "R" / "nba_player_crosswalk_helpers.R"
-R_PKGS = ("arrow", "dplyr", "purrr", "tibble", "glue", "cli", "jsonlite", "data.table", "stringi")
+R_PKGS = (
+    "arrow",
+    "dplyr",
+    "purrr",
+    "tibble",
+    "glue",
+    "cli",
+    "jsonlite",
+    "data.table",
+    "stringi",
+    "optparse",
+    "rlang",
+    "tictoc",
+)
 
 
 @functools.cache
@@ -234,27 +247,123 @@ def test_r_fill_alt_legs_keeps_the_committed_fox_and_yahoo_legs(tmp_path: Path) 
     assert pl.read_parquet(paths["nofile"]).equals(built)
 
 
-@pytest.mark.archive
-@pytest.mark.parametrize("season", [2010, 2019])
-def test_r_archive_build_matches_the_committed_python_season(season: int) -> None:
-    """The season rebuilt in R from the archive (carried, Fox / Yahoo filled) equals the
-    committed parquet (commit 83d1522b) in every column and in row order."""
+MANIFEST_DRIVER = """
+args <- commandArgs(trailingOnly = TRUE)
+suppressPackageStartupMessages(library(dplyr))
+source(args[1])
+xw_upsert_manifest(args[2], 2011L, 30L)
+xw_upsert_manifest(args[2], 2009L, 10L)
+xw_upsert_manifest(args[2], 2010L, 20L)
+xw_upsert_manifest(args[2], 2011L, 31L)
+"""
+
+
+def test_r_upsert_manifest_keeps_one_row_per_season_sorted(tmp_path: Path) -> None:
+    """Insert when absent, replace a season's row, keep the column types, sort by season."""
     if not _r_ready():
         pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
-    if not (STATS_ROOT / "boxscoretraditionalv3" / str(season)).is_dir():
-        pytest.skip(f"needs the stats archive at {STATS_ROOT}")
+    driver = tmp_path / "manifest.R"
+    driver.write_text(MANIFEST_DRIVER)
+    manifest = tmp_path / "nba_player_crosswalk_in_data_repo.csv"
+    subprocess.run(
+        ["Rscript", str(driver), str(R_HELPERS), str(manifest)], check=True, capture_output=True
+    )
+    got = pl.read_csv(manifest)
+    assert got.columns == ["season", "row_count", "generated_at_utc", "source_endpoint"]
+    assert got["season"].to_list() == [2009, 2010, 2011]
+    assert got["row_count"].to_list() == [10, 20, 31]
+    assert got.schema["season"] == pl.Int64 and got.schema["row_count"] == pl.Int64
+    assert got["source_endpoint"].unique().to_list() == ["hoopR::nba_player_crosswalk()"]
+
+
+STAGE = "R/nba_13_player_crosswalk_creation.R"
+
+
+def _git_status() -> str:
+    return subprocess.run(
+        ["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _run_stage(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["Rscript", STAGE, *args], cwd=REPO, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize(
+    ("args", "code", "says"),
+    [
+        (["-s", "2028", "--no_publish"], 0, "preseason"),
+        (["-s", "2010", "--no_publish", "--stats_root", "no/such/archive"], 1, "failed"),
+        (["-s", "2027", "-e", "2026", "--no_publish"], 1, "start_year <= end_year"),
+    ],
+    ids=["no-espn-parquet-skips", "missing-archive-fails", "start-after-end-fails"],
+)
+def test_r_stage_exit_codes(args: list[str], code: int, says: str) -> None:
+    """Local-only (needs R): no build reaches the stats archive, and the tree stays as it was."""
+    if not _r_ready():
+        pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
+    before = _git_status()
+    res = _run_stage(*args)
+    assert res.returncode == code, res.stdout + res.stderr
+    assert says in res.stdout + res.stderr
+    assert _git_status() == before
+
+
+def test_r_stage_refuses_out_dir_without_no_publish(tmp_path: Path) -> None:
+    """--out_dir on a publish run would upload a partial manifest: stop before any build."""
+    if not _r_ready():
+        pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
+    before = _git_status()
+    res = _run_stage("-s", "2010", "--out_dir", str(tmp_path / "out"))
+    assert res.returncode == 1 and "--out_dir needs --no_publish" in res.stderr, res.stderr
+    assert "Compiling" not in res.stdout + res.stderr
+    assert not (tmp_path / "out").exists()
+    res = _run_stage("-s", "2010", "--no_publish", "--out_dir", "nba/crosswalk")
+    assert res.returncode == 1 and "must not be the tracked" in res.stderr, res.stderr
+    assert _git_status() == before
+
+
+def _parity(*args: str) -> subprocess.CompletedProcess[str]:
     res = subprocess.run(
-        [
-            "Rscript",
-            "tests/r/player_crosswalk_parity.R",
-            "--seasons",
-            str(season),
-            "--stats_root",
-            str(STATS_ROOT),
-        ],
+        ["Rscript", "tests/r/player_crosswalk_parity.R", "--stats_root", str(STATS_ROOT), *args],
         cwd=REPO,
         capture_output=True,
         text=True,
     )
     print(res.stdout)  # the per-season parity table, shown with pytest -s
+    return res
+
+
+@pytest.mark.archive
+@pytest.mark.parametrize("season", [2010, 2019])
+def test_r_archive_build_matches_the_committed_python_season(season: int) -> None:
+    """The season rebuilt through xw_stage_season (build, carry, Fox / Yahoo fill, gate)
+    equals the polars-written parquet committed in the working tree, in every column and in
+    row order."""
+    if not _r_ready():
+        pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
+    if not (STATS_ROOT / "boxscoretraditionalv3" / str(season)).is_dir():
+        pytest.skip(f"needs the stats archive at {STATS_ROOT}")
+    res = _parity("--seasons", str(season))
+    assert res.returncode == 0 and "PARITY OK" in res.stdout, res.stdout + res.stderr
+
+
+@pytest.mark.archive
+def test_r_stage_script_output_matches_the_committed_season(tmp_path: Path) -> None:
+    """The stage script itself (-s 2010 --no_publish --out_dir tmp) writes a parquet equal to
+    the committed one, and leaves the tree as it was."""
+    if not _r_ready():
+        pytest.skip("needs Rscript with " + ", ".join(R_PKGS))
+    if not (STATS_ROOT / "boxscoretraditionalv3" / "2010").is_dir():
+        pytest.skip(f"needs the stats archive at {STATS_ROOT}")
+    before = _git_status()
+    out = tmp_path / "out"
+    res = _run_stage(
+        "-s", "2010", "--no_publish", "--out_dir", str(out), "--stats_root", str(STATS_ROOT)
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _git_status() == before
+    assert not (out / "nba_player_crosswalk_in_data_repo.csv").exists()
+    cand = out / "parquet" / "nba_player_crosswalk_2010.parquet"
+    res = _parity("--seasons", "2010", "--candidate", str(cand))
     assert res.returncode == 0 and "PARITY OK" in res.stdout, res.stdout + res.stderr

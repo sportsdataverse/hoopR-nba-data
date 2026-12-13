@@ -240,8 +240,8 @@ do
             for DS in "${PY_DATASETS[@]}"; do run_py "$DS"; done
         fi
 
-        # Crosswalks build from LIVE ESPN+NBA Stats+Fox sources and are
-        # known-fragile (timeouts on external flakiness). Best-effort in both
+        # Crosswalks mostly build from LIVE ESPN+NBA Stats+Fox sources (the R player
+        # crosswalk builds from the archive) and are known-fragile (timeouts on external flakiness). Best-effort in both
         # modes: a crosswalk failure warns but does NOT fail the run -- the
         # core datasets are the daily deliverable and publish independently
         # above.
@@ -249,7 +249,12 @@ do
             for SCRIPT in "${R_CROSSWALKS[@]}"
             do
                 echo "::group::$SCRIPT $i"
-                Rscript "$SCRIPT" -s "$i" -e "$i" || echo "::warning ::$SCRIPT for season $i exited with code $? (crosswalk; non-fatal, live external source)"
+                # the R player crosswalk builds offline; team + schedule still call live endpoints
+                case "$SCRIPT" in
+                    *player_crosswalk*) SRC="built from the ESPN parquet + stats.nba JSON archive" ;;
+                    *) SRC="live external source" ;;
+                esac
+                Rscript "$SCRIPT" -s "$i" -e "$i" || echo "::warning ::$SCRIPT for season $i exited with code $? (crosswalk; non-fatal, $SRC)"
                 echo "::endgroup::"
             done
         else

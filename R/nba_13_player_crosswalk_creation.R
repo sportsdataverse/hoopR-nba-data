@@ -39,7 +39,7 @@ option_list <- list(
     action = "store",
     default = NULL,
     type = "character",
-    help = "Write parquet/, rds/ and the manifest here (default nba/crosswalk; a temp dir with --no_publish)"
+    help = "With --no_publish only: write parquet/ and rds/ here (default a temp dir; never nba/crosswalk)"
   ),
   make_option(
     c("--no_publish"),
@@ -64,11 +64,23 @@ stopifnot(start_year <= end_year)
 years_vec <- start_year:end_year
 stats_root <- opt[["stats_root"]] %||% xw_stats_root_default()
 no_publish <- isTRUE(opt[["no_publish"]])
-# A --no_publish run never touches the tracked tree: it defaults to a fresh dir under the
+# A publish run writes the tracked nba/crosswalk (the release and its manifest mirror it);
+# a --no_publish run never touches the tracked tree and defaults to a fresh dir under the
 # system temp dir (not R's session tempdir(), which is deleted on exit).
+tracked_dir <- file.path("nba", "crosswalk")
+if (!is.null(opt[["out_dir"]]) && !no_publish) {
+  stop("--out_dir needs --no_publish: a publish run writes nba/crosswalk, which the release mirrors", call. = FALSE)
+}
 out_dir <- opt[["out_dir"]] %||%
-  if (no_publish) file.path(dirname(tempdir()), basename(tempfile("nba_crosswalk_"))) else file.path("nba", "crosswalk")
-if (no_publish) cli::cli_alert_info("--no_publish: writing to {normalizePath(out_dir, mustWork = FALSE)}")
+  if (no_publish) file.path(dirname(tempdir()), basename(tempfile("nba_crosswalk_"))) else tracked_dir
+if (no_publish) {
+  out_abs <- normalizePath(out_dir, winslash = "/", mustWork = FALSE)
+  tracked_abs <- normalizePath(tracked_dir, winslash = "/", mustWork = FALSE)
+  if (out_abs == tracked_abs || startsWith(out_abs, paste0(tracked_abs, "/"))) {
+    stop("--out_dir must not be the tracked nba/crosswalk folder under --no_publish", call. = FALSE)
+  }
+  cli::cli_alert_info("--no_publish: writing to {out_abs}")
+}
 # Carry and the Fox / Yahoo fill read the committed seasons, never out_dir.
 committed_dir <- file.path("nba", "crosswalk", "parquet")
 manifest_path <- file.path(out_dir, "nba_player_crosswalk_in_data_repo.csv")
@@ -90,20 +102,15 @@ build_season_player_crosswalk <- function(y) {
   )
 
   # Built offline from the ESPN parquet + stats.nba JSON archive (the R twin of
-  # reshapers.crosswalk_from_archive); a build error fails the season.
-  xwalk <- xw_build_player_crosswalk(y, nba_root = "nba", stats_root = stats_root)
+  # reshapers.crosswalk_from_archive), carried, Fox / Yahoo kept, then gated; a build
+  # error or a gate breach fails the season.
+  xwalk <- xw_stage_season(y, committed_dir = committed_dir, stats_root = stats_root)
   if (nrow(xwalk) == 0) {
     cli::cli_alert_warning(
       "{Sys.time()}: no player crosswalk rows for {y}"
     )
     return(invisible(NULL))
   }
-  # Carry unmatched ESPN athletes from their other committed seasons, keep the committed
-  # Fox / Yahoo legs, then refuse to write or publish a season over the unmatched ceiling
-  # (the Python twins are reshapers.carry_player_ids / check_player_match_rate).
-  xwalk <- xw_carry_player_ids(xwalk, y, xw_dir = committed_dir)
-  xwalk <- xw_fill_alt_legs(xwalk, y, xw_dir = committed_dir)
-  xw_check_match_rate(xwalk, y)
 
   dir.create(file.path(out_dir, "rds"), recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(out_dir, "parquet"), recursive = TRUE, showWarnings = FALSE)
@@ -140,24 +147,7 @@ build_season_player_crosswalk <- function(y) {
     .token = Sys.getenv("GITHUB_PAT")
   )
 
-  # --- Manifest upsert: one row per season ----------------------------------
-  # Replace the season's row rather than append (a blind append left duplicate rows; see
-  # python/nba_data_build/config.py manifest_upsert).
-  manifest_row <- tibble::tibble(
-    season           = as.integer(y),
-    row_count        = as.integer(nrow(xwalk)),
-    generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE),
-    source_endpoint  = "hoopR::nba_player_crosswalk()"
-  )
-  if (file.exists(manifest_path)) {
-    old <- data.table::fread(
-      manifest_path,
-      colClasses = c(season = "integer", row_count = "integer",
-                     generated_at_utc = "character", source_endpoint = "character")
-    )
-    manifest_row <- dplyr::bind_rows(dplyr::filter(old, .data$season != y), manifest_row)
-  }
-  data.table::fwrite(manifest_row, manifest_path)
+  xw_upsert_manifest(manifest_path, y, nrow(xwalk))
 
   rm(xwalk)
   gc()

@@ -674,8 +674,10 @@ xw_alt_columns <- c("fox_athlete_id", "fox_player", "fox_jersey", "fox_position_
 
 # Keep the committed season's Fox / Yahoo player legs (filled by the Python stage from the
 # alt data) where the R build leaves them NA, matched on (espn_team_id, espn_athlete_id):
-# a non-NA built value wins. The player twin of reshapers.carry_fox_game_legs; with no
-# committed file the columns stay as built.
+# a non-NA built value wins. The player twin of reshapers.carry_fox_game_legs, but stricter:
+# a duplicated committed key stops here (many-to-one), where Python drops ambiguous rows.
+# While R is the fallback these columns stay as of the last Python run, and an athlete new
+# to R's build gets NA there. With no committed file the columns stay as built.
 xw_fill_alt_legs <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
   path <- file.path(xw_dir, glue::glue("nba_player_crosswalk_{y}.parquet"))
   if (!file.exists(path)) return(xwalk)
@@ -690,4 +692,36 @@ xw_fill_alt_legs <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
   for (col in xw_alt_columns) xwalk[[col]] <- dplyr::coalesce(xwalk[[col]], hit[[col]])
   cli::cli_alert_info("player crosswalk {y}: Fox / Yahoo legs kept from {basename(path)}")
   xwalk
+}
+
+# One season as the stage publishes it: build from the archive, carry ids from the other
+# committed seasons, keep the committed Fox / Yahoo legs, then the unmatched gate.
+# The parity script calls this too, so it checks the stage's own wiring.
+xw_stage_season <- function(y, committed_dir = file.path("nba", "crosswalk", "parquet"),
+                            stats_root = xw_stats_root_default(), nba_root = "nba") {
+  xwalk <- xw_build_player_crosswalk(y, nba_root = nba_root, stats_root = stats_root)
+  if (nrow(xwalk) == 0) return(xwalk)
+  xwalk <- xw_carry_player_ids(xwalk, y, xw_dir = committed_dir)
+  xwalk <- xw_fill_alt_legs(xwalk, y, xw_dir = committed_dir)
+  xw_check_match_rate(xwalk, y)
+  xwalk
+}
+
+# Upsert one season's row into the crosswalk manifest: replace that season's row (a blind
+# append left duplicates), keep the column types, sort by season (nba_data_build io.py).
+xw_upsert_manifest <- function(manifest_path, y, row_count, endpoint = "hoopR::nba_player_crosswalk()") {
+  row <- data.frame(
+    season = as.integer(y), row_count = as.integer(row_count),
+    generated_at_utc = format(Sys.time(), tz = "UTC", usetz = TRUE), source_endpoint = endpoint
+  )
+  if (file.exists(manifest_path)) {
+    old <- as.data.frame(data.table::fread(
+      manifest_path,
+      colClasses = c(season = "integer", row_count = "integer",
+                     generated_at_utc = "character", source_endpoint = "character")
+    ))
+    row <- rbind(old[old$season != y, names(row)], row)
+  }
+  data.table::fwrite(row[order(row$season), ], manifest_path)
+  invisible(manifest_path)
 }
