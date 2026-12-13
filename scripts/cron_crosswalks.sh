@@ -47,7 +47,11 @@ for ds in team_crosswalk schedule_crosswalk player_crosswalk; do
   bad="$ds $YR failed"
   [ "$DRY" = 1 ] || for f in "$LG/crosswalk/parquet/${LG}_${ds}_$YR.parquet" \
       "$LG/crosswalk/${LG}_${ds}_in_data_repo.csv"; do   # restore, or drop a first-ever file
-    git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && git checkout -q -- "$f" || rm -f -- "$f"
+    if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then
+      git checkout -q -- "$f" 9>&- || fail "cannot restore $f; not committing"
+    else
+      rm -f -- "$f"
+    fi
   done
   break
 done

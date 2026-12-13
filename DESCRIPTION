@@ -36,7 +36,7 @@ Imports:
     arrow (>= 5.0.0),
     cli (>= 3.0.0),
     data.table (>= 1.14.0),
-    dplyr (>= 1.0.7),
+    dplyr (>= 1.1.0),
     future (>= 1.21.0),
     furrr (>= 0.2.2),
     glue (>= 1.4.2),
