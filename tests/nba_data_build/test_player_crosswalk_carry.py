@@ -7,7 +7,9 @@ nba_player_id (5.7%); carrying from 2009 and 2011 alone leaves 11.
 
 from __future__ import annotations
 
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import polars as pl
@@ -53,6 +55,17 @@ def test_carry_is_a_no_op_without_other_seasons(tmp_path: Path) -> None:
     assert reshapers.carry_player_ids(d, _tree(tmp_path, seasons=(2010,)), 2010).equals(d)
 
 
+SCHEMA = {
+    "season": pl.Int32,
+    "espn_athlete_id": pl.String,
+    "nba_player_id": pl.String,
+    "nba_player_name": pl.String,
+    "match_method": pl.String,
+    "match_confidence": pl.Float64,
+    "match_keys": pl.String,
+}
+
+
 def _row(espn: str, nba: str | None, season: int = 2010) -> dict:
     return {
         "season": season,
@@ -67,7 +80,7 @@ def _row(espn: str, nba: str | None, season: int = 2010) -> dict:
 
 
 def _write(root: Path, season: int, rows: list[dict]) -> None:
-    pl.DataFrame(rows, schema_overrides={"season": pl.Int32}).write_parquet(
+    pl.DataFrame(rows, schema_overrides=SCHEMA).write_parquet(
         root / "crosswalk" / "parquet" / f"nba_player_crosswalk_{season}.parquet"
     )
 
@@ -88,7 +101,7 @@ def test_carry_skips_an_espn_id_the_seasons_disagree_on_and_a_stats_id_held_by_s
             _row("4", None),
             _row("4", "400"),
         ],
-        schema_overrides={"season": pl.Int32},
+        schema_overrides=SCHEMA,
     )
     out = reshapers.carry_player_ids(d, root, 2010)
     got = dict(out.select("espn_athlete_id", "nba_player_id").unique().iter_rows())
@@ -98,6 +111,139 @@ def test_carry_skips_an_espn_id_the_seasons_disagree_on_and_a_stats_id_held_by_s
     assert out.filter(pl.col("espn_athlete_id") == "3")["nba_player_id"].to_list() == [None]
     assert got["2"] == "200"
     assert out.filter(pl.col("espn_athlete_id") == "4")["nba_player_id"].to_list() == ["400", "400"]
+
+
+def _carried(row: dict) -> dict:
+    return {**row, "match_method": "espn_id_carry", "match_keys": "espn_athlete_id"}
+
+
+def test_carry_never_sources_a_carried_row_two_open_athletes_never_share_an_id_and_a_stint_keeps_its_id(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "nba"
+    (root / "crosswalk" / "parquet").mkdir(parents=True)
+    _write(
+        root,
+        2009,
+        [
+            _carried(_row("5", "500", 2009)),  # only evidence for 5 is a carry: not a source
+            _row("6", "600", 2009),
+            _row("8", "801", 2009),
+        ],
+    )
+    _write(root, 2011, [_row("7", "600", 2011)])  # 6 and 7 both point at 600
+    d = pl.DataFrame(
+        [_row("5", None), _row("6", None), _row("7", None), _row("8", None), _row("8", "800")],
+        schema_overrides=SCHEMA,
+    )
+    out = reshapers.carry_player_ids(d, root, 2010)
+    ids = {
+        e: out.filter(pl.col("espn_athlete_id") == e)["nba_player_id"].to_list()
+        for e in ("5", "6", "7", "8")
+    }
+    # 5: self-supported only; 6/7: would share 600; 8: holds 800 in 2010, a carried 801 would split it
+    assert ids == {"5": [None], "6": [None], "7": [None], "8": [None, "800"]}
+    assert out.equals(d)
+
+
+def test_carry_takes_the_last_non_null_name_and_the_lowest_confidence(tmp_path: Path) -> None:
+    root = tmp_path / "nba"
+    (root / "crosswalk" / "parquet").mkdir(parents=True)
+    _write(
+        root,
+        2008,
+        [{**_row("1", "100", 2008), "nba_player_name": "Old Name", "match_confidence": 0.95}],
+    )
+    _write(
+        root,
+        2009,
+        [{**_row("1", "100", 2009), "nba_player_name": "New Name", "match_confidence": 0.9}],
+    )
+    _write(
+        root, 2011, [{**_row("1", "100", 2011), "nba_player_name": None, "match_confidence": 1.0}]
+    )
+    d = pl.DataFrame([_row("1", None)], schema_overrides=SCHEMA)
+    got = reshapers.carry_player_ids(d, root, 2010).row(0, named=True)
+    assert (got["nba_player_id"], got["nba_player_name"], got["match_confidence"]) == (
+        "100",
+        "New Name",
+        0.9,
+    )
+    # the real 2010 fixture: Yao Ming's stats name is "Ming Yao" in 2009 and 2011
+    yao = reshapers.carry_player_ids(_season(2010), _tree(tmp_path / "t"), 2010).filter(
+        pl.col("espn_athlete_id") == "1722"
+    )
+    assert yao.select("nba_player_id", "nba_player_name", "match_method").rows() == [
+        ("2397", "Ming Yao", "espn_id_carry")
+    ]
+
+
+R_HELPERS = Path(__file__).resolve().parents[2] / "R" / "nba_player_crosswalk_helpers.R"
+
+
+def test_r_and_python_ceilings_agree() -> None:
+    m = re.search(r"^xw_max_unmatched_share <- ([0-9.]+)$", R_HELPERS.read_text(), re.M)
+    assert m and float(m.group(1)) == reshapers.MAX_PLAYER_UNMATCHED_SHARE
+
+
+R_DRIVER = """
+a <- commandArgs(trailingOnly = TRUE)
+suppressPackageStartupMessages(library(dplyr))
+source(a[1])
+d <- as.data.frame(arrow::read_parquet(a[2]))
+arrow::write_parquet(xw_carry_player_ids(d, as.integer(a[3]), xw_dir = a[4]), a[5])
+"""
+
+
+def _r_carry(tmp_path: Path, d: pl.DataFrame, season: int, xw_dir: Path) -> pl.DataFrame:
+    src, dst = tmp_path / f"in_{season}.parquet", tmp_path / f"r_{season}.parquet"
+    d.write_parquet(src)
+    driver = tmp_path / "driver.R"
+    driver.write_text(R_DRIVER)
+    subprocess.run(
+        ["Rscript", str(driver), str(R_HELPERS), str(src), str(season), str(xw_dir), str(dst)],
+        check=True,
+        capture_output=True,
+    )
+    return pl.read_parquet(dst)
+
+
+@pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs Rscript with dplyr + arrow")
+def test_r_twin_matches_python_on_the_real_fixtures_and_the_rule_cases(tmp_path: Path) -> None:
+    cols = [
+        "espn_athlete_id",
+        "nba_player_id",
+        "nba_player_name",
+        "match_method",
+        "match_confidence",
+        "match_keys",
+    ]
+    xw = _tree(tmp_path)
+    cases = [(_season(s), s, xw) for s in (2009, 2010, 2011)]
+    rule = tmp_path / "rule" / "nba"
+    (rule / "crosswalk" / "parquet").mkdir(parents=True)
+    _write(
+        rule,
+        2009,
+        [
+            _carried(_row("5", "500", 2009)),
+            _row("6", "600", 2009),
+            _row("8", "801", 2009),
+            _row("2", "200", 2009),
+        ],
+    )
+    _write(rule, 2011, [_row("7", "600", 2011), _row("1", "101", 2011)])
+    d = pl.DataFrame(
+        [_row(e, None) for e in ("1", "2", "5", "6", "7", "8")]
+        + [_row("8", "800"), _row("9", "300")],
+        schema_overrides=SCHEMA,
+    )
+    cases.append((d, 2010, rule))
+    for frame, season, root in cases:
+        py = reshapers.carry_player_ids(frame, root, season).select(cols)
+        r = _r_carry(tmp_path, frame, season, root / "crosswalk" / "parquet").select(cols)
+        assert r.schema == py.schema
+        assert r.equals(py), season
 
 
 def test_gate_passes_the_carried_season_and_fails_a_regressed_one(tmp_path: Path) -> None:

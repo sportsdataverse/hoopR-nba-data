@@ -10,21 +10,30 @@
 xw_max_unmatched_share <- 0.03
 
 # Fill unmatched rows from the same ESPN athlete's match in the OTHER committed
-# seasons under `xw_dir`. An ESPN id is carried only when every committed season
-# maps it to one stats id, and never onto a stats id another ESPN athlete already
-# holds in season `y`. Carried rows: match_method "espn_id_carry", match_keys
-# "espn_athlete_id", the source rows' lowest confidence.
+# seasons under `xw_dir`. Only matcher-paired rows are sources: a committed
+# "espn_id_carry" row is never carried again. An ESPN id is carried only when
+# every source season maps it to one stats id, never onto a stats id another ESPN
+# athlete (or a row with no ESPN id) holds in season `y`, never when two open ESPN
+# athletes would take the same stats id, and never when the athlete already holds
+# a different stats id in another stint of `y`. Carried rows: match_method
+# "espn_id_carry", match_keys "espn_athlete_id", the source rows' lowest confidence.
 xw_carry_player_ids <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
   paths <- list.files(xw_dir, pattern = "^nba_player_crosswalk_[0-9]{4}\\.parquet$", full.names = TRUE)
   paths <- paths[basename(paths) != glue::glue("nba_player_crosswalk_{y}.parquet")]
   if (length(paths) == 0) return(xwalk)
-  cols <- c("espn_athlete_id", "nba_player_id", "nba_player_name", "match_confidence")
-  prev <- purrr::map_dfr(paths, ~ as.data.frame(arrow::read_parquet(.x, col_select = dplyr::all_of(cols))))
-  # one dtype per id: both sides are character ids; never coerce through numeric
-  stopifnot(is.character(prev$espn_athlete_id), is.character(xwalk$espn_athlete_id),
-            is.character(prev$nba_player_id), is.character(xwalk$nba_player_id))
+  stopifnot(is.character(xwalk$espn_athlete_id), is.character(xwalk$nba_player_id))
+  cols <- c("espn_athlete_id", "nba_player_id", "nba_player_name", "match_method", "match_confidence")
+  prev <- purrr::map_dfr(paths, function(p) {
+    f <- as.data.frame(arrow::read_parquet(p, col_select = dplyr::all_of(cols)))
+    # one dtype per id, checked per file: character ids only, never coerced through numeric
+    if (!is.character(f$espn_athlete_id) || !is.character(f$nba_player_id)) {
+      stop(glue::glue("{basename(p)}: espn_athlete_id / nba_player_id are not character"), call. = FALSE)
+    }
+    f
+  })
   prev <- prev %>%
-    dplyr::filter(!is.na(.data$nba_player_id)) %>%
+    dplyr::filter(!is.na(.data$nba_player_id),
+                  is.na(.data$match_method) | .data$match_method != "espn_id_carry") %>%
     dplyr::group_by(.data$espn_athlete_id) %>%
     dplyr::summarise(
       n_ids = dplyr::n_distinct(.data$nba_player_id),
@@ -42,10 +51,19 @@ xw_carry_player_ids <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
     dplyr::filter(is.na(.data$nba_player_id), !is.na(.data$espn_athlete_id)) %>%
     dplyr::distinct(.data$espn_athlete_id) %>%
     dplyr::inner_join(prev, by = "espn_athlete_id") %>%
-    dplyr::left_join(held, by = "carry_id", relationship = "many-to-many") %>%
-    dplyr::filter(is.na(.data$holder) | .data$holder == .data$espn_athlete_id) %>%
-    dplyr::select(-"holder") %>%
-    dplyr::distinct(.data$espn_athlete_id, .keep_all = TRUE)
+    # two open ESPN athletes that would take one stats id: neither does
+    dplyr::filter(dplyr::n() == 1, .by = "carry_id")
+  taken <- cand %>%
+    dplyr::inner_join(held, by = "carry_id", relationship = "many-to-many") %>%
+    dplyr::filter(is.na(.data$holder) | .data$holder != .data$espn_athlete_id)
+  split <- cand %>%
+    dplyr::inner_join(dplyr::rename(held, own = "carry_id", espn_athlete_id = "holder"),
+                      by = "espn_athlete_id", relationship = "many-to-many") %>%
+    dplyr::filter(.data$own != .data$carry_id)
+  cand <- cand %>%
+    dplyr::anti_join(dplyr::bind_rows(dplyr::select(taken, "espn_athlete_id"),
+                                      dplyr::select(split, "espn_athlete_id")),
+                     by = "espn_athlete_id")
   if (nrow(cand) == 0) return(xwalk)
   out <- xwalk %>%
     dplyr::left_join(cand, by = "espn_athlete_id") %>%

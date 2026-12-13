@@ -23,6 +23,7 @@ for the raw-layout side of these):
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import polars as pl
@@ -679,37 +680,39 @@ def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.D
     A row with no stats.nba match in ``season`` (an ESPN roster stint with no stats box line, or a
     name the season's matcher could not pair) takes ``nba_player_id``/``nba_player_name`` from
     ``crosswalk/parquet/nba_player_crosswalk_*.parquet`` under ``archive_root``, excluding
-    ``season`` itself. An ESPN id is carried only when every committed season maps it to the
-    same single stats id, and never onto a stats id another ESPN athlete already holds in
-    ``season``. Carried rows get ``match_method="espn_id_carry"``, ``match_keys="espn_athlete_id"``
-    and the source rows' lowest confidence. Seasons with no other committed file return ``out`` unchanged.
+    ``season`` itself. Only rows the matcher paired count as sources: a committed
+    ``espn_id_carry`` row is never carried again, so a carry cannot support itself. An ESPN id is
+    carried only when every source season maps it to the same single stats id, never onto a stats
+    id another ESPN athlete already holds in ``season``, and never when two open ESPN athletes would
+    take the same stats id. Carried rows get ``match_method="espn_id_carry"``,
+    ``match_keys="espn_athlete_id"`` and the source rows' lowest confidence. Seasons with no other
+    committed file return ``out`` unchanged.
     """
     paths = sorted(
         p
         for p in (Path(archive_root) / "crosswalk" / "parquet").glob(
             "nba_player_crosswalk_*.parquet"
         )
-        if p.stem.rsplit("_", 1)[1] != str(season)
+        if re.fullmatch(r"\d{4}", p.stem.rsplit("_", 1)[1])
+        and p.stem.rsplit("_", 1)[1] != str(season)
     )
     if not paths or "espn_athlete_id" not in out.columns:
         return out
-    key = out.schema["espn_athlete_id"]
-    prev = pl.concat(
-        [
-            pl.read_parquet(p, columns=["espn_athlete_id", *NBA_PLAYER_LEG, "match_confidence"])
-            for p in paths
-        ],
-        how="vertical_relaxed",
-    )
-    if (
-        prev.schema["espn_athlete_id"] != key
-        or prev.schema["nba_player_id"] != out.schema["nba_player_id"]
-    ):
-        raise TypeError(
-            f"player crosswalk id dtypes: committed {prev.schema} vs rebuilt {out.schema}"
+    frames = []
+    for p in paths:  # one dtype per id: checked per file, before any concat could relax it
+        f = pl.read_parquet(
+            p, columns=["espn_athlete_id", *NBA_PLAYER_LEG, "match_method", "match_confidence"]
         )
+        for c in ("espn_athlete_id", "nba_player_id"):
+            if f.schema[c] != out.schema[c]:
+                raise TypeError(f"{p.name}: {c} is {f.schema[c]}, the rebuild has {out.schema[c]}")
+        frames.append(f)
+    prev = pl.concat(frames, how="vertical_relaxed")
     prev = (
-        prev.filter(pl.col("nba_player_id").is_not_null())
+        prev.filter(
+            pl.col("nba_player_id").is_not_null()
+            & pl.col("match_method").ne_missing("espn_id_carry")
+        )
         .group_by("espn_athlete_id")
         .agg(
             pl.col("nba_player_id").n_unique().alias("__n"),
@@ -719,7 +722,12 @@ def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.D
         )
         .filter(pl.col("__n") == 1)  # an ESPN id the seasons disagree on carries nothing
         .drop("__n")
+        .with_columns(
+            pl.col("__name").cast(out.schema["nba_player_name"]),
+            pl.col("__conf").cast(out.schema["match_confidence"]),
+        )
     )
+    # stats ids a DIFFERENT ESPN athlete already holds in this season
     held = (
         out.filter(pl.col("nba_player_id").is_not_null())
         .select(pl.col("nba_player_id").alias("__id"), pl.col("espn_athlete_id").alias("__holder"))
@@ -730,11 +738,20 @@ def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.D
         .select("espn_athlete_id")
         .unique()
         .join(prev, on="espn_athlete_id", how="inner")
-        .join(held, on="__id", how="left")
-        # the stats id is free in this season, or already held by this same ESPN athlete
-        .filter(pl.col("__holder").is_null() | (pl.col("__holder") == pl.col("espn_athlete_id")))
-        .drop("__holder")
-        .unique("espn_athlete_id")
+        # two open ESPN athletes that would take one stats id: neither does
+        .filter(pl.len().over("__id") == 1)
+    )
+    taken = cand.join(held, on="__id", how="inner").filter(
+        pl.col("__holder").ne_missing(pl.col("espn_athlete_id"))  # a null-ESPN holder counts
+    )
+    # an athlete matched in another stint of this season keeps that id; a different carry is a conflict
+    split = cand.join(
+        held.rename({"__id": "__own", "__holder": "espn_athlete_id"}), on="espn_athlete_id"
+    ).filter(pl.col("__own") != pl.col("__id"))
+    cand = cand.join(
+        pl.concat([taken.select("espn_athlete_id"), split.select("espn_athlete_id")]),
+        on="espn_athlete_id",
+        how="anti",
     )
     if cand.height == 0:
         return out
@@ -786,7 +803,8 @@ def check_player_match_rate(out: pl.DataFrame, season: int) -> None:
     if share > MAX_PLAYER_UNMATCHED_SHARE:
         raise ValueError(
             f"player_crosswalk {season}: {miss}/{out.height} rows ({share:.1%}) have no nba_player_id,"
-            f" over the {MAX_PLAYER_UNMATCHED_SHARE:.0%} ceiling; see crosswalk/unmatched/"
+            f" over the {MAX_PLAYER_UNMATCHED_SHARE:.0%} ceiling"
+            " (an --from-archive build lists them in crosswalk/unmatched/)"
         )
     log.info("player_crosswalk %s: %d/%d unmatched (%.1f%%)", season, miss, out.height, 100 * share)
 
