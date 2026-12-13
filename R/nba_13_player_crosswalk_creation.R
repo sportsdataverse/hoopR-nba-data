@@ -33,6 +33,7 @@ opt <- parse_args(OptionParser(option_list = option_list))
 options(stringsAsFactors = FALSE)
 options(scipen = 999)
 years_vec <- opt$s:opt$e
+source(file.path("R", "nba_player_crosswalk_helpers.R"))
 
 # --- main loop -------------------------------------------------------------
 
@@ -57,6 +58,11 @@ build_season_player_crosswalk <- function(y) {
     )
     return(invisible(NULL))
   }
+  # Carry unmatched ESPN athletes from their other committed seasons, then refuse
+  # to write or publish a season over the unmatched ceiling (the Python twin is
+  # reshapers.carry_player_ids / check_player_match_rate).
+  xwalk <- xw_carry_player_ids(xwalk, y)
+  xw_check_match_rate(xwalk, y)
 
   ifelse(
     !dir.exists(file.path("nba/crosswalk")),
