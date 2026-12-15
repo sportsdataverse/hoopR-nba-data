@@ -219,7 +219,7 @@ repair_one_pbp_game <- function(sub) {
 
 repair_nba_pbp <- function(df) {
   if (nrow(df) == 0 || !all(c("game_id", "period_number") %in% names(df))) {
-    return(df)
+    return(sign_nba_game_spread(df))
   }
   bad_period_games <- unique(df$game_id[
     !is.na(df$period_number) & df$period_number > REPAIR_PERIOD_MAX
@@ -268,12 +268,14 @@ repair_nba_pbp <- function(df) {
       dplyr::distinct(.data$game_id, .keep_all = TRUE)
     m <- match(as.numeric(df$game_id), as.numeric(lk$game_id))
     need <- (is.na(df$game_spread_available) | df$game_spread_available == FALSE)
-    hit <- need & !is.na(m) & !is.na(lk$game_spread[m])
+    hit <- need & !is.na(m) & !is.na(lk$home_team_spread[m])
     if (any(hit)) {
       cli::cli_alert_info(
         "pbp repair (#140): injected closing spreads for {length(unique(df$game_id[hit]))} game{?s}"
       )
-      df$game_spread[hit] <- lk$game_spread[m[hit]]
+      # game_spread is ESPN's signed home line (negative = home favored, sdv-py ACC-0214): the
+      # negation of the lookup's home_team_spread (the lookup's own game_spread is unsigned)
+      df$game_spread[hit] <- -lk$home_team_spread[m[hit]]
       df$home_team_spread[hit] <- lk$home_team_spread[m[hit]]
       df$home_favorite[hit] <- lk$home_favorite[m[hit]]
       df$game_spread_available[hit] <- TRUE
@@ -282,6 +284,17 @@ repair_nba_pbp <- function(df) {
     cli::cli_alert_warning(
       "pbp repair (#140): {lk_path} missing -- spread injection skipped"
     )
+  }
+  sign_nba_game_spread(df)
+}
+
+# ACC-0214: game_spread is ESPN's signed home line (negative = home favored) on every row, the
+# negation of home_team_spread, whichever processor version built the row (older ones stored it
+# unsigned). Mirrors python/nba_data_build/repairs.py::_sign_game_spread.
+sign_nba_game_spread <- function(df) {
+  if (all(c("game_spread", "home_team_spread") %in% names(df))) {
+    signed <- !is.na(df$home_team_spread)
+    df$game_spread[signed] <- -df$home_team_spread[signed]
   }
   df
 }

@@ -373,8 +373,8 @@ def test_spread_join_keeps_the_placed_order_on_a_large_frame(order_on, unordered
         big.select("game_id")
         .unique()
         .with_columns(
-            pl.lit(-3.5).alias("game_spread"),
-            pl.lit(-3.5).alias("home_team_spread"),
+            pl.lit(3.5).alias("game_spread"),  # the real lookup: unsigned
+            pl.lit(3.5).alias("home_team_spread"),  # home favored by 3.5
             pl.lit(True).alias("home_favorite"),
         )
     )
