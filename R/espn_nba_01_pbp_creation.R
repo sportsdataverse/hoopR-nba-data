@@ -268,7 +268,7 @@ repair_nba_pbp <- function(df) {
       dplyr::distinct(.data$game_id, .keep_all = TRUE)
     m <- match(as.numeric(df$game_id), as.numeric(lk$game_id))
     need <- (is.na(df$game_spread_available) | df$game_spread_available == FALSE)
-    hit <- need & !is.na(m) & !is.na(lk$game_spread[m])
+    hit <- need & !is.na(m) & !is.na(lk$home_team_spread[m])
     if (any(hit)) {
       cli::cli_alert_info(
         "pbp repair (#140): injected closing spreads for {length(unique(df$game_id[hit]))} game{?s}"
@@ -284,6 +284,13 @@ repair_nba_pbp <- function(df) {
     cli::cli_alert_warning(
       "pbp repair (#140): {lk_path} missing -- spread injection skipped"
     )
+  }
+  # ACC-0214: game_spread is ESPN's signed home line (negative = home favored) on every row, the
+  # negation of home_team_spread, whichever processor version built the row (older ones stored it
+  # unsigned). Mirrors python/nba_data_build/repairs.py::_sign_game_spread.
+  if (all(c("game_spread", "home_team_spread") %in% names(df))) {
+    signed <- !is.na(df$home_team_spread)
+    df$game_spread[signed] <- -df$home_team_spread[signed]
   }
   df
 }

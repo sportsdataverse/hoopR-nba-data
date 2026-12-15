@@ -82,7 +82,25 @@ def repair_pbp_season(out: pl.DataFrame, *, base: str | Path = "nba") -> pl.Data
     out, period_games = _repair_impossible_periods(out)
     out = _resequence_disordered_games(out, force_games=period_games)
     out = _inject_closing_spreads(out, base=Path(base))
-    return out
+    return _sign_game_spread(out)
+
+
+def _sign_game_spread(out: pl.DataFrame) -> pl.DataFrame:
+    """ACC-0214: ``game_spread`` is ESPN's signed home line (negative = home favored) on every row.
+
+    It is the negation of ``home_team_spread`` (the expected home margin), whichever sdv-py version
+    processed the row: versions before ACC-0214 stored it unsigned. Mirrors the R chain's
+    ``repair_nba_pbp``.
+    """
+    if not {"game_spread", "home_team_spread"}.issubset(out.columns):
+        return out
+    hts = pl.col("home_team_spread")
+    return out.with_columns(
+        pl.when(hts.is_not_null())
+        .then((-hts).cast(out.schema["game_spread"]))
+        .otherwise(pl.col("game_spread"))
+        .alias("game_spread")
+    )
 
 
 def _bad_period() -> pl.Expr:
@@ -347,7 +365,7 @@ def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
     # the row order is the play order (and, switch on, the placed order), and the possession-context refresh
     # compares rows by position: the join must not move a row
     out = out.join(lk, on="game_id", how="left", maintain_order="left")
-    hit = need & pl.col("_inj_gs").is_not_null()
+    hit = need & pl.col("_inj_hts").is_not_null()
     n_games = out.filter(hit)["game_id"].n_unique()
     if n_games:
         log.info("pbp repair (#140): injected real closing spreads for %d game(s)", n_games)
