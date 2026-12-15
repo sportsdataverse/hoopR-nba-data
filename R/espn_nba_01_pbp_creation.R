@@ -273,7 +273,9 @@ repair_nba_pbp <- function(df) {
       cli::cli_alert_info(
         "pbp repair (#140): injected closing spreads for {length(unique(df$game_id[hit]))} game{?s}"
       )
-      df$game_spread[hit] <- lk$game_spread[m[hit]]
+      # game_spread is ESPN's signed home line (negative = home favored, sdv-py ACC-0214): the
+      # negation of the lookup's home_team_spread (the lookup's own game_spread is unsigned)
+      df$game_spread[hit] <- -lk$home_team_spread[m[hit]]
       df$home_team_spread[hit] <- lk$home_team_spread[m[hit]]
       df$home_favorite[hit] <- lk$home_favorite[m[hit]]
       df$game_spread_available[hit] <- TRUE

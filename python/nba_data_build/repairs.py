@@ -352,8 +352,10 @@ def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
     if n_games:
         log.info("pbp repair (#140): injected real closing spreads for %d game(s)", n_games)
     out = out.with_columns(
+        # game_spread is ESPN's signed home line (negative = home favored, sdv-py ACC-0214): the
+        # negation of the lookup's home_team_spread (the lookup's own game_spread is unsigned)
         pl.when(hit)
-        .then(pl.col("_inj_gs").cast(out.schema["game_spread"]))
+        .then((-pl.col("_inj_hts")).cast(out.schema["game_spread"]))
         .otherwise(pl.col("game_spread"))
         .alias("game_spread"),
         pl.when(hit)

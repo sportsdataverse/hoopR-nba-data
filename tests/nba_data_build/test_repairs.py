@@ -102,10 +102,28 @@ def test_spread_injection_from_lookup(tmp_path):
         }
     ).write_parquet(tmp_path / "betting_lines" / "closing_lines_odds_api.parquet")
     out = repair_pbp_season(g, base=tmp_path)
-    assert out["game_spread"].to_list() == [7.5, 7.5]
+    assert out["game_spread"].to_list() == [7.5, 7.5]  # away favored: ESPN's home line is +7.5
     assert out["home_team_spread"].to_list() == [-7.5, -7.5]
     assert out["home_favorite"].to_list() == [False, False]
     assert out["game_spread_available"].to_list() == [True, True]
+
+
+def test_spread_injection_signs_the_line_from_the_real_lookup(tmp_path):
+    """ACC-0214: the injected game_spread is ESPN's signed home line, -home_team_spread, which is the
+    committed lookup's own home_point; its game_spread column is unsigned. Two real lookup rows:
+    401224686 (home favored, home_point -2.5) and 401224688 (away favored, home_point +7.5)."""
+    from pathlib import Path
+
+    real = Path(__file__).resolve().parents[2] / "nba" / "betting_lines" / "closing_lines_odds_api.parquet"
+    rows = pl.read_parquet(real).filter(pl.col("game_id").is_in([401224686, 401224688])).sort("game_id")
+    assert rows["game_spread"].to_list() == [2.5, 7.5]  # unsigned in the lookup
+    (tmp_path / "betting_lines").mkdir(parents=True)
+    rows.write_parquet(tmp_path / "betting_lines" / "closing_lines_odds_api.parquet")
+    games = pl.concat([_game(gid, [(1, 1, 700, 0, 0)]) for gid in (401224686, 401224688)])
+    out = repair_pbp_season(games, base=tmp_path).group_by("game_id").first().sort("game_id")
+    assert out["game_spread"].to_list() == rows["home_point"].to_list() == [-2.5, 7.5]
+    assert out["home_team_spread"].to_list() == [2.5, -7.5]
+    assert out["home_favorite"].to_list() == [True, False]
 
 
 def test_spread_untouched_when_available_or_unmatched(tmp_path):
