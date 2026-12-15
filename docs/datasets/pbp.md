@@ -72,8 +72,8 @@
 | `away_team_mascot` | String | |
 | `away_team_abbrev` | String | |
 | `away_team_name_alt` | String | |
-| `game_spread` | Float64 | The home team's line as ESPN gives it: negative = home favored (-5.5), the negation of `home_team_spread`. Not a real line when `game_spread_available` is false. |
-| `home_favorite` | Boolean | True when the home team is favored (`game_spread` < 0). |
+| `game_spread` | Float64 | The home team's line as ESPN gives it: negative = home favored (-5.5), the negation of `home_team_spread`. Not a real line when `game_spread_available` is false. Assets built before this convention (the 2023-2027 releases until their rebuild is published) carry it unsigned on some rows: read the side from `home_team_spread` or `home_favorite` there. |
+| `home_favorite` | Boolean | True when the home team is favored (`home_team_spread` > 0; `game_spread` < 0 in rebuilt assets). |
 | `game_spread_available` | Boolean | True when a real line backs the spread columns (ESPN pickcenter, or the injected Odds API closing line). |
 | `home_team_spread` | Float64 | The line as the expected home margin: positive = home favored. |
 | `qtr` | Int32 | |
