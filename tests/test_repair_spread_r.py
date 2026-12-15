@@ -16,10 +16,9 @@ import polars as pl
 import pytest
 from nba_data_build.repairs import repair_pbp_season
 
-from tests.nba_data_build.test_repairs import _game
+from tests.nba_data_build.test_repairs import REAL_LOOKUP_ROWS, _game
 
 REPO = Path(__file__).resolve().parents[1]
-LOOKUP = REPO / "nba" / "betting_lines" / "closing_lines_odds_api.parquet"
 
 # Evaluate only the script's function definitions and UPPER_CASE constants: sourcing the whole stage script runs it.
 _R = r"""
@@ -42,14 +41,30 @@ def test_r_repair_signs_the_spread_like_python(tmp_path):
     rscript = shutil.which("Rscript")
     if rscript is None:
         pytest.skip("Rscript is not on PATH; the R chain's spread repair is unchecked")
+    have = subprocess.run(
+        [
+            rscript,
+            "--vanilla",
+            "-e",
+            'quit(status = !all(sapply(c("arrow", "dplyr", "cli"), requireNamespace, quietly = TRUE)))',
+        ],
+        check=False,
+        timeout=120,
+    )
+    if have.returncode != 0:
+        pytest.skip("R lacks arrow, dplyr or cli; the R chain's spread repair is unchecked")
     base = tmp_path / "base"
     (base / "nba" / "betting_lines").mkdir(parents=True)
-    pl.read_parquet(LOOKUP).filter(pl.col("game_id").is_in([401224686, 401224688])).write_parquet(
+    pl.DataFrame(REAL_LOOKUP_ROWS, schema_overrides={"game_id": pl.Int64}).write_parquet(
         base / "nba" / "betting_lines" / "closing_lines_odds_api.parquet"
     )
     games = pl.concat(
         [_game(gid, [(1, 1, 700, 0, 0), (2, 1, 650, 2, 0)]) for gid in (401224686, 401224688)]
-        + [_game(9, [(1, 1, 700, 0, 0)]).with_columns(pl.lit(2.5).alias("game_spread"))]
+        + [
+            _game(9, [(1, 1, 700, 0, 0)]).with_columns(
+                pl.lit(2.5).alias("game_spread"), pl.lit(True).alias("game_spread_available")
+            )
+        ]
     )
     src, out, script = tmp_path / "in.parquet", tmp_path / "out.parquet", tmp_path / "repair.R"
     games.write_parquet(src)

@@ -110,10 +110,19 @@ def test_spread_injection_from_lookup(tmp_path):
     assert out["game_spread_available"].to_list() == [True, True]
 
 
-def test_spread_injection_signs_the_line_from_the_real_lookup(tmp_path):
-    """ACC-0214: the injected game_spread is ESPN's signed home line, -home_team_spread, which is the
-    committed lookup's own home_point; its game_spread column is unsigned. Two real lookup rows:
-    401224686 (home favored, home_point -2.5) and 401224688 (away favored, home_point +7.5)."""
+#: Two real rows of the committed nba/betting_lines/closing_lines_odds_api.parquet (read 2026-12-15): PR CI
+#: does not check out nba/, so they are copied here; test_real_lookup_rows_match_the_copy pins the copy.
+REAL_LOOKUP_ROWS = {
+    "game_id": [401224686, 401224688],  # home favored by 2.5; away favored by 7.5
+    "game_spread": [2.5, 7.5],  # the lookup's own column: unsigned
+    "home_team_spread": [2.5, -7.5],
+    "home_favorite": [True, False],
+    "home_point": [-2.5, 7.5],  # the books' home line
+}
+
+
+@pytest.mark.archive
+def test_real_lookup_rows_match_the_copy():
     from pathlib import Path
 
     real = (
@@ -124,23 +133,31 @@ def test_spread_injection_signs_the_line_from_the_real_lookup(tmp_path):
     )
     rows = (
         pl.read_parquet(real)
-        .filter(pl.col("game_id").is_in([401224686, 401224688]))
+        .filter(pl.col("game_id").is_in(REAL_LOOKUP_ROWS["game_id"]))
         .sort("game_id")
     )
-    assert rows["game_spread"].to_list() == [2.5, 7.5]  # unsigned in the lookup
+    assert rows.select(list(REAL_LOOKUP_ROWS)).to_dict(as_series=False) == REAL_LOOKUP_ROWS
+
+
+def test_spread_injection_signs_the_line_from_the_real_lookup(tmp_path):
+    """ACC-0214: the injected game_spread is ESPN's signed home line, -home_team_spread, which is the
+    lookup's own home_point; the lookup's game_spread column is unsigned."""
+    rows = pl.DataFrame(REAL_LOOKUP_ROWS, schema_overrides={"game_id": pl.Int64})
     (tmp_path / "betting_lines").mkdir(parents=True)
     rows.write_parquet(tmp_path / "betting_lines" / "closing_lines_odds_api.parquet")
-    games = pl.concat([_game(gid, [(1, 1, 700, 0, 0)]) for gid in (401224686, 401224688)])
+    games = pl.concat([_game(gid, [(1, 1, 700, 0, 0)]) for gid in REAL_LOOKUP_ROWS["game_id"]])
     out = repair_pbp_season(games, base=tmp_path).group_by("game_id").first().sort("game_id")
-    assert out["game_spread"].to_list() == rows["home_point"].to_list() == [-2.5, 7.5]
+    assert out["game_spread"].to_list() == REAL_LOOKUP_ROWS["home_point"] == [-2.5, 7.5]
     assert out["home_team_spread"].to_list() == [2.5, -7.5]
     assert out["home_favorite"].to_list() == [True, False]
 
 
 def test_every_row_gets_the_signed_line(tmp_path):
-    """ACC-0214: a row an older processor stored unsigned (2.5, home favored) is published as ESPN's
+    """ACC-0214: a real line an older processor stored unsigned (2.5, home favored) is published as ESPN's
     signed home line, -home_team_spread, with or without an injection."""
-    g = _game(8, [(1, 1, 700, 0, 0)]).with_columns(pl.lit(2.5).alias("game_spread"))
+    g = _game(8, [(1, 1, 700, 0, 0)]).with_columns(
+        pl.lit(2.5).alias("game_spread"), pl.lit(True).alias("game_spread_available")
+    )
     assert repair_pbp_season(g, base=tmp_path)["game_spread"].to_list() == [-2.5]
 
 

@@ -219,7 +219,7 @@ repair_one_pbp_game <- function(sub) {
 
 repair_nba_pbp <- function(df) {
   if (nrow(df) == 0 || !all(c("game_id", "period_number") %in% names(df))) {
-    return(df)
+    return(sign_nba_game_spread(df))
   }
   bad_period_games <- unique(df$game_id[
     !is.na(df$period_number) & df$period_number > REPAIR_PERIOD_MAX
@@ -285,9 +285,13 @@ repair_nba_pbp <- function(df) {
       "pbp repair (#140): {lk_path} missing -- spread injection skipped"
     )
   }
-  # ACC-0214: game_spread is ESPN's signed home line (negative = home favored) on every row, the
-  # negation of home_team_spread, whichever processor version built the row (older ones stored it
-  # unsigned). Mirrors python/nba_data_build/repairs.py::_sign_game_spread.
+  sign_nba_game_spread(df)
+}
+
+# ACC-0214: game_spread is ESPN's signed home line (negative = home favored) on every row, the
+# negation of home_team_spread, whichever processor version built the row (older ones stored it
+# unsigned). Mirrors python/nba_data_build/repairs.py::_sign_game_spread.
+sign_nba_game_spread <- function(df) {
   if (all(c("game_spread", "home_team_spread") %in% names(df))) {
     signed <- !is.na(df$home_team_spread)
     df$game_spread[signed] <- -df$home_team_spread[signed]

@@ -12,8 +12,10 @@ compile time. The source is the PRIVATE ``oddsapiR-dev/odds-data`` checkout
 * ``odds/espn_crosswalk.parquet`` -- ``(sport_key, event_id) -> espn_game_id``.
 
 Consensus = median across bookmakers of the home team's spread ``point``
-(Vegas sign: negative when home favored). hoopR pbp convention (verified on
-the 2023 asset, 1320/1320 games): ``game_spread`` = favorite magnitude,
+(Vegas sign: negative when home favored). hoopR pbp convention when this ran (verified on
+the 2023 asset, 1320/1320 games; since ACC-0214, 2026-12-15, the pbp
+``game_spread`` is signed, ``-home_team_spread``, and repairs.py re-signs the
+injected line, while this lookup's own column stays unsigned): ``game_spread`` = favorite magnitude,
 ``home_favorite`` = home favored, ``home_team_spread`` = +game_spread when
 home favored else -game_spread (i.e. ``-home_point``).
 

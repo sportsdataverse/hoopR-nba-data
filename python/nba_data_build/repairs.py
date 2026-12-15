@@ -38,6 +38,9 @@ and are NOT rewritten -- the repair is a build step, mirrored in
   ``ops/oneoff/2026-08-26_build_nba_closing_lines.py`` from The Odds API
   historical backfill; ``game_spread_available`` flips to True ONLY when a
   real book line was injected). Games with no line keep the honest default.
+* **ACC-0214 -- signed spread.** ``game_spread`` is ESPN's signed home line
+  (negative = home favored), ``-home_team_spread``, on every row: sdv-py before
+  ACC-0214 and the lookup's own ``game_spread`` column are unsigned.
 """
 
 from __future__ import annotations
