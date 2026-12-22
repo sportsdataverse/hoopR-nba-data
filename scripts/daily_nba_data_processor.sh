@@ -207,7 +207,9 @@ do
     # The block records the worst exit code (RSCRIPT_RC) so a failed compile
     # is surfaced to the workflow rather than masked by a successful git push.
     {
-        git pull >> /dev/null
+        # main only: a bare pull in CI's one-commit checkout fetches every other branch with its history
+        # (11 minutes a run, 2026-12-21)
+        git pull origin main >/dev/null
         git config --local user.email "action@github.com"
         git config --local user.name "Github Action"
         SEASON_RC=0
