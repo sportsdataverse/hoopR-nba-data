@@ -20,6 +20,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    "pyyaml>=6.0.3",
     "ruff>=0.6",
 ]
 
@@ -30,7 +31,9 @@ dev = [
 # #1498), moved to a086acc5 to keep main's release columns (#1524, #1528; additive, they follow
 # order_index). Move the rev deliberately, then check the locked commit; a commit that changes the
 # order needs a re-diff before it publishes.
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "ab566ac7ee19a1865091a40ac5a840779e7ace3c" }
+# Moved to bb8ad6f0 (2026-12-22) for the percentiles build (#1775) and the team box corrections
+# (#1786); the diff of every module these builds import was read, and the pbp order code is unchanged.
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "bb8ad6f0b06bd86725abb4c179c2a3ccc0974ea2" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

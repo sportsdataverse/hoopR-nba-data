@@ -26,7 +26,7 @@ from sportsdataverse.release import upload_release_sidecars
 from nba_data_build import io as build_io
 from nba_data_build import publish_guard
 from nba_data_build._logging import get_logger, human_size
-from nba_data_build.config import PKG_FUNCTION, DatasetSpec
+from nba_data_build.config import FIRST_SEASON, PKG_FUNCTION, DatasetSpec
 
 _LEAGUE = "nba"
 
@@ -66,13 +66,15 @@ def missing_interior_seasons(
 ) -> list[int]:
     """Seasons between a dataset's first and last ``{stem}_{season}{ext}`` with no asset.
 
-    Seasons in ``KNOWN_GAPS`` don't count.
+    A dataset in ``FIRST_SEASON`` is checked from there, not from the first file the release
+    happens to hold. Seasons in ``KNOWN_GAPS`` don't count.
     """
     seasons = _release_seasons(spec, asset_names, ext)
     if not seasons:
         return []
     known = KNOWN_GAPS.get(spec.dataset, frozenset())
-    return sorted(set(range(min(seasons), max(seasons) + 1)) - seasons - known)
+    first = FIRST_SEASON.get(spec.dataset, min(seasons))
+    return sorted(set(range(first, max(seasons) + 1)) - seasons - known)
 
 
 def seasons_missing_rds(spec: DatasetSpec, asset_names: list[str]) -> list[int]:

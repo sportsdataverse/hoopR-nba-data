@@ -226,7 +226,20 @@ REGISTRY: dict[str, DatasetSpec] = {
         rds_type="NBA player crosswalk (ESPN / NBA Stats / Fox)",
         sdv_type="player crosswalk data",
     ),
+    # Derived dataset (ACC-2026-0365), sdv-py's contract shared by the four basketball leagues
+    # (`sportsdataverse.analytics.basketball_percentiles`), built from this repo's own tree.
+    "percentiles": DatasetSpec(
+        "percentiles",
+        "percentiles",
+        _T + "percentiles",
+        "percentiles",
+        write_tree_csv=False,
+    ),
 }
+
+#: First season each derived dataset is built for; ``build_season`` refuses an earlier one.
+#: ESPN's NBA team box starts with 1993-94.
+FIRST_SEASON: dict[str, int] = {"percentiles": 1994}
 
 
 # --- release sidecar metadata -------------------------------------------------
@@ -244,6 +257,7 @@ PKG_FUNCTION: dict[str, str] = {
     "espn_nba_game_rosters": "hoopR::load_nba_game_rosters()",
     "espn_nba_officials": "hoopR::load_nba_officials()",
     "espn_nba_pbp": "hoopR::load_nba_pbp()",
+    "espn_nba_percentiles": "sportsdataverse.nba.load_nba_percentiles()",
     "espn_nba_player_boxscores": "hoopR::load_nba_player_box()",
     "espn_nba_player_core": "sportsdataverse.nba.load_nba_player_core()",
     "espn_nba_player_season_stats": "hoopR::load_nba_player_stats()",

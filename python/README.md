@@ -30,7 +30,8 @@ uv run pytest -q                                                        # full-f
 
 - `--dataset` — one of the registry keys (`pbp`, `team_box`, `player_box`,
   `schedules`, `shots`, `rosters`, `player_season_stats`, `team_season_stats`,
-  `standings`, `draft`, `game_rosters`, `officials`). NBA **has** a `draft`
+  `standings`, `draft`, `game_rosters`, `officials`, and the derived
+  `percentiles`, which reads the built `team_box` and `schedules`). NBA **has** a `draft`
   dataset; unlike WNBA it runs daily rather than annually.
 - `-s`/`-e` — inclusive season range (end year: `2025` = the 2024-25 season).
 - `--raw-root` — sibling `hoopR-nba-raw` checkout, or an HTTP base URL

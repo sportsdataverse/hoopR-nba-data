@@ -34,6 +34,12 @@ on:
         description: "Use the python nba_data_build processor (default); false runs the R rollback path, which does not upload the pbp unless SDV_R_UPLOAD_PBP=1"
         type: boolean
         default: true
+      only:
+        required: false
+        description: "all = the whole build. team_box / derived = rebuild and PUBLISH only the team boxes / only percentiles for these seasons"
+        type: choice
+        options: [all, team_box, derived]
+        default: all
       skip_publish_guard:
         required: false
         description: "Publish even if a file lost rows, games, columns or ids the release has (only for a correction meant to remove data)"
@@ -122,6 +128,9 @@ jobs:
           # SDV_R_UPLOAD_PBP: off unless "1", the R rollback's pbp + shots uploads (R/espn_nba_01_pbp_creation.R).
           SDV_PBP_EVENT_ORDER: ${{ vars.SDV_PBP_EVENT_ORDER }}
           SDV_R_UPLOAD_PBP: ${{ vars.SDV_R_UPLOAD_PBP }}
+          # The daily run builds and publishes the derived dataset only when this repo variable is "1".
+          SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED }}
+          ONLY: ${{ inputs.only }}
           # Opt-in escape, empty by default: ESPN game ids (comma separated) the Python build may leave out
           # when their raw payload is permanently unreadable (python/nba_data_build/cli.py).
           HOOPR_NBA_ALLOW_FAILED_GAMES: ${{ vars.HOOPR_NBA_ALLOW_FAILED_GAMES }}
@@ -131,7 +140,9 @@ jobs:
           # the SAME processor -- the old daily_nba_R_processor.sh /
           # daily_nba_python_processor.sh are deprecation shims now, so the two
           # paths cannot drift in season handling, logging or commit format.
-          if [ "${{ inputs.use_python_build }}" = "false" ]; then
+          if [ "$ONLY" = "team_box" ] || [ "$ONLY" = "derived" ]; then
+            bash scripts/daily_nba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l "$ONLY"
+          elif [ "${{ inputs.use_python_build }}" = "false" ]; then
             bash scripts/daily_nba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l R
           else
             bash scripts/daily_nba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l python

@@ -84,3 +84,11 @@ def test_join_keys_follow_the_schema(monkeypatch):
     table = docs.join_table("player_crosswalk")
     assert "| `espn_athlete_id` |" in table and "| `nba_player_id` | NBA Stats" in table
     assert "`season`" not in table and "`x_id`" not in table
+
+
+def test_every_derived_column_has_a_description():
+    """percentiles is documented in full; no other dataset has texts yet."""
+    for dataset in docs.LOADERS_PENDING:
+        rows = [line for line in docs.column_table(dataset).splitlines() if line.startswith("| `")]
+        assert len(rows) == len(docs._contract_schema(dataset)) > 0
+        assert [r for r in rows if len(r.split("|")[3].strip()) < 15] == []

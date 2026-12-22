@@ -25,6 +25,7 @@ jobs:
           # numbered R stages, and omitting it makes _r_stages() return {} and
           # reds the gate (the exact failure this list previously caused).
           sparse-checkout: |
+            .github/workflows
             python
             tests
             scripts

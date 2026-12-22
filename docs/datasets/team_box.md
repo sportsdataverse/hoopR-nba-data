@@ -1,5 +1,7 @@
 # `team_box`
 
+`turnovers` is the sum of the players' turnovers. `total_turnovers` adds the team's own (five-second calls and the like) and is the count a box score prints. `team_turnovers` is the team's own from 2013; in 1994 to 2012 ESPN puts the whole count there. The build undoes two ESPN faults: `total_turnovers` at twice the count in every game of 2002 to 2012, and the 2007-08 regular season's rebounds, which sit one column over. `total_rebounds` includes team rebounds in every season before 2019-20 and in none after 2020-21; those two seasons are mixed.
+
 `team_box` reshaper -- release tag [`espn_nba_team_boxscores`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_team_boxscores).
 
 | | |

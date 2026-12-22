@@ -64,6 +64,7 @@ flowchart TB;
         B13[python/espn_nba_13_player_crosswalk_creation.py]-->B14[python/espn_nba_14_schedules_creation.py];
         B14[python/espn_nba_14_schedules_creation.py]-->B15[python/espn_nba_15_shots_creation.py];
         B15[python/espn_nba_15_shots_creation.py]-->B16[python/espn_nba_16_player_core_creation.py];
+        B16[python/espn_nba_16_player_core_creation.py]-->B17[python/espn_nba_17_percentiles_creation.py];
     end;
 
     subgraph C[sportsdataverse-data Releases];
@@ -165,7 +166,8 @@ hoopR-nba-data/
 │   ├── espn_nba_13_player_crosswalk_creation.py
 │   ├── espn_nba_14_schedules_creation.py
 │   ├── espn_nba_15_shots_creation.py
-│   └── espn_nba_16_player_core_creation.py
+│   ├── espn_nba_16_player_core_creation.py
+│   └── espn_nba_17_percentiles_creation.py
 ├── scripts/   # bash drivers (the daily/weekly entry points)
 │   ├── daily_nba_R_processor.sh
 │   ├── daily_nba_data_processor.sh
@@ -200,6 +202,7 @@ hoopR-nba-data/
 | [`python/espn_nba_14_schedules_creation.py`](python/espn_nba_14_schedules_creation.py) | [`schedules`](docs/datasets/schedules.md) | [`espn_nba_schedules`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules) | 2026-11-13 |
 | [`python/espn_nba_15_shots_creation.py`](python/espn_nba_15_shots_creation.py) | [`shots`](docs/datasets/shots.md) | [`espn_nba_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_shots) | 2026-11-13 |
 | [`python/espn_nba_16_player_core_creation.py`](python/espn_nba_16_player_core_creation.py) | [`player_core`](docs/datasets/player_core.md) | [`espn_nba_player_core`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_core) | 2026-11-13 |
+| [`python/espn_nba_17_percentiles_creation.py`](python/espn_nba_17_percentiles_creation.py) | [`percentiles`](docs/datasets/percentiles.md) | [`espn_nba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_percentiles) | — |
 <!-- END GENERATED: datasets -->
 
 ## Reports & explainers
@@ -268,6 +271,7 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
 - `python/espn_nba_14_schedules_creation.py`
 - `python/espn_nba_15_shots_creation.py`
 - `python/espn_nba_16_player_core_creation.py`
+- `python/espn_nba_17_percentiles_creation.py`
 
 ## License
 

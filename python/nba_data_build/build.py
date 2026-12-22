@@ -30,7 +30,7 @@ import polars as pl
 
 from nba_data_build import event_order, ingest, io, publish, reshapers, v3_guard
 from nba_data_build._logging import get_logger
-from nba_data_build.config import REGISTRY
+from nba_data_build.config import FIRST_SEASON, REGISTRY
 
 log = get_logger()
 
@@ -108,7 +108,8 @@ def build_season(
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, or (event order on)
             a v3-era season placed no game. For ``rosters``: every capture is from a
-            later season and the files to build from instead are missing.
+            later season and the files to build from instead are missing. Also a
+            derived dataset's season before its ``config.FIRST_SEASON``.
 
     Example:
         Quick start::
@@ -120,6 +121,12 @@ def build_season(
     spec = REGISTRY[dataset]
     if dataset not in reshapers.SEASON_BUILDERS and spec.reshaper not in reshapers.RESHAPERS:
         raise NotImplementedError(f"{dataset}: no builder registered")
+    floor = FIRST_SEASON.get(dataset)
+    if floor is not None and season < floor:
+        raise BuildError(
+            f"{dataset} {season}: {dataset} starts in {floor}, the floor in config.FIRST_SEASON; "
+            "nothing built"
+        )
     # The crosswalks read LIVE ESPN/Stats/Fox, never the raw repo -- resolving
     # HOOPR_NBA_RAW_ROOT for them would make a crosswalk build fail on a
     # machine that has no hoopR-nba-raw checkout, for an input it never opens.
@@ -131,7 +138,7 @@ def build_season(
         # tree and/or already-built parquets -- no per-game loop.
         log.info("%s %s: season-level build starting (raw=%s via %s)", dataset, season, root, mode)
         if fill_alt:
-            if dataset not in reshapers.NO_RAW_INPUT:
+            if dataset not in reshapers.CROSSWALKS:
                 raise ValueError(f"--fill-alt applies to the crosswalks only, not {dataset}")
             out = reshapers.crosswalk_fill_alt(
                 dataset.removesuffix("_crosswalk"),
@@ -140,7 +147,7 @@ def build_season(
                 archive_root=Path(archive_root or base),
             )
         elif from_archive:
-            if dataset not in reshapers.NO_RAW_INPUT:
+            if dataset not in reshapers.CROSSWALKS:
                 raise ValueError(f"--from-archive applies to the crosswalks only, not {dataset}")
             out = reshapers.crosswalk_from_archive(
                 dataset.removesuffix("_crosswalk"),
