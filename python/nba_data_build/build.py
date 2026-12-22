@@ -107,7 +107,8 @@ def build_season(
             ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, or (event order on)
-            a v3-era season placed no game.
+            a v3-era season placed no game. For ``rosters``: every capture is from a
+            later season and the files to build from instead are missing.
 
     Example:
         Quick start::

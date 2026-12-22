@@ -227,7 +227,7 @@ build_season_rosters <- function(y) {
   if (any(purrr::map_lgl(pages, captured_after, season = y))) {
     message(glue::glue(
       "{Sys.time()}: team rosters {y} were captured in a later season; ",
-      "not published. Build them with: python -m nba_data_build --dataset rosters -s {y} -e {y}"
+      "not published. Build them with python/nba_data_build (CLAUDE.md, Past-season rosters)."
     ))
     return(invisible(NULL))
   }

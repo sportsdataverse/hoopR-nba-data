@@ -95,7 +95,9 @@ NOTES: dict[str, str] = {
         "team and player listed for at least one game, so a traded player has a row per team, a "
         "player who sat out the whole season may have none, and the All-Star sides are left out. "
         "There `age`, `experience_years` and the `status_*` columns are null, because ESPN only "
-        "knows today's values."
+        "knows today's values. ESPN has no jersey numbers before 2013 and no logo for some teams "
+        "before 2015. It also gave a few players two ids, mostly in 2019; each id has its own "
+        "row."
     ),
 }
 

@@ -1,6 +1,6 @@
 """Past-season rosters come from the season's game rosters, not from today's team pages.
 
-ESPN's roster endpoint ignores the season, so the captures filed under 2025 (May 2026) list 2026 players.
+ESPN's roster endpoint ignores the season, so the captures filed under 2025 (June 2026) list 2026 players.
 Fixtures: slices of the published 2025 and 2026 files, and two of those raw captures.
 """
 
@@ -17,7 +17,7 @@ RAW = BASE / "raw"
 CAPTURES = "nba/team_rosters/json"
 KEYS = ["team_id", "athlete_id"]
 MAVERICKS, LAKERS = 6, 13
-DAVIS, DONCIC, FLAGG, IRVING = 6583, 3945274, 5041939, 6442
+DAVIS, DONCIC, FLAGG, IRVING, LEN = 6583, 3945274, 5041939, 6442, 2596107
 #: What ESPN only knows as of today, so a past season has none.
 TODAY_ONLY = ["age", "experience_years", "status_id", "status_name", "status_type"]
 
@@ -54,6 +54,27 @@ def test_captures_from_a_later_season_are_not_used(built_2025):
 def test_a_traded_player_has_a_row_for_each_team(built_2025):
     """Luka Doncic and Anthony Davis were traded for each other in February 2025."""
     assert {(t, p) for t in (MAVERICKS, LAKERS) for p in (DONCIC, DAVIS)} <= _pairs(built_2025)
+
+
+def test_the_latest_game_decides_the_jersey(built_2025, tmp_path):
+    """Alex Len was listed at 27, then at 25 for his first weeks as a Laker, then at 27 again."""
+
+    def jersey(rosters: pl.DataFrame) -> list[str]:
+        row = rosters.filter(pl.col("athlete_id") == str(LEN), pl.col("team_id") == LAKERS)
+        return row["jersey"].to_list()
+
+    assert jersey(built_2025) == ["27"]
+    # the season as it stood on March 4, 2025
+    shutil.copytree(BASE, tmp_path / "nba", ignore=shutil.ignore_patterns("raw"))
+    box = tmp_path / "nba/player_box/parquet/player_box_2025.parquet"
+    so_far = pl.read_parquet(box).filter(pl.col("game_date") <= pl.date(2025, 3, 4))
+    so_far.write_parquet(box)
+    games = tmp_path / "nba/game_rosters/parquet/game_rosters_2025.parquet"
+    played = so_far["game_id"].cast(pl.Int64).unique().implode()
+    pl.read_parquet(games).filter(pl.col("game_id").cast(pl.Int64).is_in(played)).write_parquet(
+        games
+    )
+    assert jersey(reshapers._rosters_from_games(2025, tmp_path / "nba")) == ["25"]
 
 
 def test_all_star_sides_are_left_out(built_2025):

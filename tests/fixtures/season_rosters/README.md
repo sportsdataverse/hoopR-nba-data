@@ -15,4 +15,4 @@ Read by `tests/nba_data_build/test_season_rosters.py`.
 | `rosters_2026.parquet` | `espn_nba_rosters` | 35 x 36 | teams 6, 13 |
 
 `raw/nba/team_rosters/json/2025/{6,13}.json` are copied unchanged from hoopR-nba-raw `main`
-(2026-12-22). They are ESPN's team rosters of May 2026, filed under 2025: `season.year` in each says 2026.
+(2026-12-22). They are ESPN's team rosters of June 2026, filed under 2025: `season.year` in each says 2026.

@@ -396,7 +396,7 @@ def _captured_after(payload: dict | None, season: int) -> bool:
     """Whether a team-roster payload describes a later season than the one it is filed under.
 
     ESPN's roster endpoint takes no season: it answers with today's roster, and only the payload's own
-    ``season.year`` says which one that is. The 2025 captures were taken in May 2026.
+    ``season.year`` says which one that is. The 2025 captures were taken in June 2026.
     """
     year = ((payload or {}).get("season") or {}).get("year")
     return year is not None and int(year) > season

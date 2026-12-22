@@ -49,7 +49,7 @@ def test_season_dataset_parity_full_2025(dataset, stem, keys, built_base):
 
 
 def test_rosters_parity_2025_captures(tmp_path):
-    """The release filed ESPN's May 2026 rosters under 2025; build them under the season they describe."""
+    """The release filed ESPN's June 2026 rosters under 2025; build them under the season they describe."""
     _skip_if_no_raw_checkout()
     captures = tmp_path / "raw/nba/team_rosters/json"
     captures.mkdir(parents=True)
