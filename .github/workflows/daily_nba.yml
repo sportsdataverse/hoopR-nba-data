@@ -34,6 +34,11 @@ on:
         description: "Use the python nba_data_build processor (default); false runs the R rollback path, which does not upload the pbp unless SDV_R_UPLOAD_PBP=1"
         type: boolean
         default: true
+      skip_publish_guard:
+        required: false
+        description: "Publish even if a file lost rows, games, columns or ids the release has (only for a correction meant to remove data)"
+        type: boolean
+        default: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -57,6 +62,7 @@ jobs:
       R_KEEP_PKG_SOURCE: yes
       START_YEAR: ${{ inputs.start_year }}
       END_YEAR: ${{ inputs.end_year }}
+      SDV_SKIP_PUBLISH_GUARD: ${{ inputs.skip_publish_guard }}
 
     steps:
       # A run queued in the concurrency group would otherwise check out the SHA of
