@@ -47,8 +47,13 @@ whole range. `-l python` (the default) builds the 13 raw-derived datasets
 with `nba_data_build`; `-l R` is the retained rollback path over the
 numbered `espn_nba_01`…`10` scripts (plus `espn_nba_08_draft`). The three
 `nba_11/12/13` crosswalks build in Python too; `-l R` runs their `.R`
-originals. Crosswalks are best-effort in both modes (they read live
-ESPN/NBA Stats/Fox — a crosswalk failure warns but does not fail the run):
+originals. Crosswalks are best-effort in both modes (a crosswalk failure
+warns but does not fail the run). They read live ESPN/NBA Stats/Fox, except
+R's player crosswalk, which builds from the ESPN parquet + stats.nba JSON
+archive with the same rows as Python's
+(`Rscript tests/r/player_crosswalk_parity.R --seasons <yr>[,<yr>]` compares
+them). R keeps the committed Fox / Yahoo ids but looks up none, so a new
+player's stay empty until `scripts/cron_alt_fill.sh` fills them:
 
 ```sh
 # Daily flow for a single end-year season (the CI entry point)
@@ -192,7 +197,10 @@ the evidence for each number.
 - **A refused file doesn't stay in the tree**: the season's files and its manifest row go back to the last
   commit, so later steps and the commit use the last good version. The log names the temporary directory
   that holds the refused files.
-- The R rollback path (`-l R`) doesn't go through it.
+- The R rollback path (`-l R`) doesn't go through it, except the player crosswalk: `xw_check_publish()` in
+  `R/nba_player_crosswalk_helpers.R` applies the same crosswalk limits and the same override before it writes
+  or uploads anything, and the run then leaves the published crosswalk manifest alone. Change its limits together with the module's
+  (`tests/nba_data_build/test_player_crosswalk_guard_r.py` compares the two, only where R is installed).
 - The module, its test and its fixtures are the same in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and
   wehoop-wnba-data: change all four together.
 

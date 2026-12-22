@@ -112,6 +112,9 @@ build_season_player_crosswalk <- function(y) {
     return(invisible(NULL))
   }
 
+  # Before the first write, so a refused build leaves the tree and the release as they were.
+  if (!no_publish) xw_check_publish(xwalk, y)
+
   dir.create(file.path(out_dir, "rds"), recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(out_dir, "parquet"), recursive = TRUE, showWarnings = FALSE)
   saveRDS(xwalk, file.path(out_dir, "rds", glue::glue("nba_player_crosswalk_{y}.rds")))
@@ -170,7 +173,12 @@ failed <- purrr::keep(years_vec, function(y) {
 tictoc::toc()
 
 # --- Manifest upload (idempotent -- overwrites release asset on each run) ----
-if (!no_publish) tryCatch({
+# One file lists every season. When a season failed or was refused, this checkout's row for
+# it may be older than what the release serves, so the published manifest stays as it is.
+if (!no_publish && length(failed)) {
+  cli::cli_alert_warning("player crosswalk manifest not uploaded: not every season was published")
+}
+if (!no_publish && !length(failed)) tryCatch({
   source(file.path("R", "manifest_upload_helper.R"), local = TRUE)
   upload_nba_manifest(
     manifest_path        = manifest_path,
