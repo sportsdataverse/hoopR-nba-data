@@ -97,8 +97,11 @@ def test_game_rosters_left_from_an_earlier_build_are_refused(tmp_path):
     kept.filter(
         pl.col("game_id").cast(pl.Int64).is_in(ids.head(ids.len() // 2).implode())
     ).write_parquet(games)
-    with pytest.raises(reshapers.MissingInputError, match="rebuild game_rosters first"):
-        reshapers._rosters_from_games(2025, tmp_path / "nba")
+    (tmp_path / "no_captures/nba").mkdir(parents=True)
+    # refused with or without captures: the season would lack its later signings
+    for raw_root in (RAW, tmp_path / "no_captures"):
+        with pytest.raises(build.BuildError, match="rebuild game_rosters first"):
+            build.build_season("rosters", 2025, base=tmp_path / "nba", raw_root=raw_root)
 
 
 def test_all_star_sides_are_left_out(built_2025):
@@ -148,23 +151,43 @@ def test_captures_of_the_season_itself_are_still_used(raw_2026):
     assert left.equals(published.sort(KEYS).select(pl.col(cols).cast(pl.String)))
 
 
-def _file_capture(root: Path, team_id: int, year: int) -> None:
-    payload = json.loads((RAW / CAPTURES / f"2025/{MAVERICKS}.json").read_text())
-    payload["season"]["year"] = year
+def _captures(root: Path, years: dict[int, int]) -> Path:
+    """The two real captures filed under 2026, each saying the year given for its team."""
     folder = root / CAPTURES / "2026"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{team_id}.json").write_text(json.dumps(payload))
+    folder.mkdir(parents=True)
+    for team_id, year in years.items():
+        payload = json.loads((RAW / CAPTURES / f"2025/{team_id}.json").read_text())
+        payload["season"]["year"] = year
+        (folder / f"{team_id}.json").write_text(json.dumps(payload))
+    return root
 
 
-def test_one_early_page_does_not_discard_the_seasons_captures(tmp_path):
-    """ESPN does not move every team on at once, so the season is judged on most of its pages."""
-    for team_id, year in ((1, 2026), (2, 2026), (3, 2027)):
-        _file_capture(tmp_path, team_id, year)
-    built = reshapers.rosters_builder(2026, raw_root=tmp_path, base=BASE)
-    assert built["status_id"].null_count() == 0
-    _file_capture(tmp_path, 2, 2027)
-    built = reshapers.rosters_builder(2026, raw_root=tmp_path, base=BASE)
-    assert built["status_id"].null_count() == built.height
+def test_a_team_that_moved_on_early_comes_from_the_games(tmp_path):
+    """ESPN does not move every team on at once."""
+    raw = _captures(tmp_path / "one", {MAVERICKS: 2026, LAKERS: 2027})
+    built = reshapers.rosters_builder(2026, raw_root=raw, base=BASE)
+    raw = _captures(tmp_path / "all", {MAVERICKS: 2026, LAKERS: 2026})
+    captured = reshapers.rosters_builder(2026, raw_root=raw, base=BASE)
+    games = reshapers._rosters_from_games(2026, BASE)
+    stayed, moved = pl.col("team_id") == MAVERICKS, pl.col("team_id") == LAKERS
+    assert built.schema == captured.schema
+    assert built.filter(stayed).equals(captured.filter(stayed))
+    assert built.filter(moved).equals(games.filter(moved))
+    assert built.height == captured.filter(stayed).height + games.filter(moved).height
+
+
+def test_a_team_that_moved_on_early_fails_without_the_games(tmp_path):
+    """Leaving the published file up is better than publishing the season without the team."""
+    raw = _captures(tmp_path, {MAVERICKS: 2026, LAKERS: 2027})
+    with pytest.raises(reshapers.MissingInputError, match="rosters 2026"):
+        reshapers.rosters_builder(2026, raw_root=raw, base=tmp_path)
+
+
+def test_no_page_is_used_when_most_moved_on():
+    kept, moved = {"season": {"year": 2026}}, {"season": {"year": 2027}}
+    assert reshapers._own_rosters({1: kept, 2: moved, 3: moved}, 2026) == {}
+    assert reshapers._own_rosters({1: kept, 2: moved}, 2026) == {1: kept}
+    assert reshapers._own_rosters({1: kept, 2: kept}, 2026) == {1: kept, 2: kept}
 
 
 def test_later_captures_without_the_season_files_fail_the_build(tmp_path):
