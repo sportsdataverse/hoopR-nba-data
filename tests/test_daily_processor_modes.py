@@ -170,4 +170,4 @@ def test_the_workflow_offers_both_modes():
     yml = (SH.parents[1] / ".github/workflows/daily_nba.yml").read_text(encoding="utf-8")
     assert "options: [all, team_box, derived]" in yml
     assert '-l "$ONLY"' in yml and "ONLY: ${{ inputs.only }}" in yml
-    assert "SDV_PUBLISH_DERIVED: ${{ vars.SDV_PUBLISH_DERIVED || '1' }}" in yml
+    assert "SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}" in yml
