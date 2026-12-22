@@ -178,6 +178,24 @@ The shell script commits with `"NBA Data Updated (Start: $i End: $i)"`
 per season. That message format may also be parsed by downstream
 automation; keep the `Start:`/`End:` integers in the subject.
 
+### Publish guard (`python/nba_data_build/publish_guard.py`)
+
+Before any upload, `publish_dataset` downloads the published parquet and refuses (`PublishGuardError`; the
+release keeps its file, the dataset is marked failed) when the new one lost data: rows or distinct ids down
+more than 1% (roster rows 20%), a published column gone or now all null, a key id newly null on over 5% of
+rows, more than 1% (and more than five) of the schedule's finals missing from a box score file, or under 95%
+of the players with minutes in the season stats. A failed download also refuses. The module docstring has
+the evidence for each number.
+
+- **The loss is intended:** run `daily_nba.yml` by hand with `skip_publish_guard` ticked, or set
+  `SDV_SKIP_PUBLISH_GUARD=1` for a local or droplet run. The findings are then logged instead.
+- **A refused file doesn't stay in the tree**: the season's files and its manifest row go back to the last
+  commit, so later steps and the commit use the last good version. The log names the temporary directory
+  that holds the refused files.
+- The R rollback path (`-l R`) doesn't go through it.
+- The module, its test and its fixtures are the same in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and
+  wehoop-wnba-data: change all four together.
+
 ## Conventions
 
 - **Season is end year** everywhere user-facing. `2026` means the 2025-26
