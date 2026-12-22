@@ -451,6 +451,28 @@ def _season_parquet(base: Path, dataset: str, stem: str, season: int) -> pl.Data
     return pl.read_parquet(path) if path.exists() else pl.DataFrame()
 
 
+def _dated_games(games: pl.DataFrame, box: pl.DataFrame, season: int) -> pl.DataFrame:
+    """One row per ``game_rosters`` game with its date from the box scores, ordered by id.
+
+    A game without a box score takes the date of the id before it: they are nearly all from before 2014,
+    when ESPN's ids counted up by day. The two files list the same games in every published season
+    (at most one box score has no roster page), so more than that is a file left from an earlier build.
+    """
+    dates = box.select(pl.col("game_id").cast(pl.Int64), "game_date").unique("game_id")
+    ids = games.select(pl.col("game_id").cast(pl.Int64)).unique()
+    absent = dates.join(ids, on="game_id", how="anti").height
+    if absent > max(1, 0.01 * dates.height):
+        raise MissingInputError(
+            f"rosters {season}: game_rosters lacks {absent} of the {dates.height} games in player_box; "
+            "rebuild game_rosters first"
+        )
+    return (
+        ids.join(dates, on="game_id", how="left")
+        .sort("game_id")
+        .with_columns(pl.col("game_date").forward_fill().backward_fill())
+    )
+
+
 def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
     """A past season's rosters: every player listed on a team's game rosters that season.
 
@@ -468,7 +490,7 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
             f"player_core and player_box are not all built under {base}"
         )
 
-    dates = box.select(pl.col("game_id").cast(pl.Int64), "game_date").unique("game_id")
+    dates = _dated_games(games, box, season)
     latest = (
         games.filter(
             pl.col("athlete_id").is_not_null(),
@@ -476,7 +498,7 @@ def _rosters_from_games(season: int, base: Path) -> pl.DataFrame:
         )
         .with_columns(pl.col("game_id", "athlete_id").cast(pl.Int64))
         .join(dates, on="game_id", how="left")
-        .sort("game_date", "game_id", nulls_last=False, maintain_order=True)
+        .sort("game_date", "game_id", maintain_order=True)
         .unique(["team_id", "athlete_id"], keep="last", maintain_order=True)
     )
     team = (

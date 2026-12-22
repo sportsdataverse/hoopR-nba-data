@@ -78,6 +78,29 @@ def test_the_latest_game_decides_the_jersey(built_2025, tmp_path):
     assert jersey(reshapers._rosters_from_games(2025, tmp_path / "nba")) == ["25"]
 
 
+def test_a_game_without_a_box_score_keeps_its_place_in_the_season(built_2025, tmp_path):
+    """The box scores stop on March 4, the game rosters don't: the later games still come last."""
+    shutil.copytree(BASE, tmp_path / "nba", ignore=shutil.ignore_patterns("raw"))
+    box = tmp_path / "nba/player_box/parquet/player_box_2025.parquet"
+    pl.read_parquet(box).filter(pl.col("game_date") <= pl.date(2025, 3, 4)).write_parquet(box)
+    row = reshapers._rosters_from_games(2025, tmp_path / "nba").filter(
+        pl.col("athlete_id") == str(LEN), pl.col("team_id") == LAKERS
+    )
+    assert row["jersey"].to_list() == ["27"]
+
+
+def test_game_rosters_left_from_an_earlier_build_are_refused(tmp_path):
+    shutil.copytree(BASE, tmp_path / "nba", ignore=shutil.ignore_patterns("raw"))
+    games = tmp_path / "nba/game_rosters/parquet/game_rosters_2025.parquet"
+    kept = pl.read_parquet(games)
+    ids = kept["game_id"].cast(pl.Int64).unique().sort()
+    kept.filter(
+        pl.col("game_id").cast(pl.Int64).is_in(ids.head(ids.len() // 2).implode())
+    ).write_parquet(games)
+    with pytest.raises(reshapers.MissingInputError, match="rebuild game_rosters first"):
+        reshapers._rosters_from_games(2025, tmp_path / "nba")
+
+
 def test_all_star_sides_are_left_out(built_2025):
     games = pl.read_parquet(BASE / "game_rosters/parquet/game_rosters_2025.parquet")
     assert {130579, 130580, 130581, 130754} <= set(games["team_id"])
