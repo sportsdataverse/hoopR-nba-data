@@ -112,6 +112,9 @@ build_season_player_crosswalk <- function(y) {
     return(invisible(NULL))
   }
 
+  # Before the first write, so a refused build leaves the tree and the release as they were.
+  if (!no_publish) xw_check_publish(xwalk, y)
+
   dir.create(file.path(out_dir, "rds"), recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(out_dir, "parquet"), recursive = TRUE, showWarnings = FALSE)
   saveRDS(xwalk, file.path(out_dir, "rds", glue::glue("nba_player_crosswalk_{y}.rds")))

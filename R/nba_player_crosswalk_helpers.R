@@ -707,6 +707,80 @@ xw_stage_season <- function(y, committed_dir = file.path("nba", "crosswalk", "pa
   xwalk
 }
 
+# --- publish guard -----------------------------------------------------------
+# R twin of nba_data_build/publish_guard.py for this one dataset (its _compare, crosswalk
+# branch), same limits: DEFAULT_SHRINK, _FREE_GAMES and MIN_COLUMN_USE. Only the distinct ids
+# count: a dropped duplicate, or a row no provider matched, loses nothing. Ids are compared as text,
+# where Python reads them as integers and so skips Yahoo's few "nba.p.5338" ones.
+xw_guard_shrink <- 0.01
+xw_guard_free <- 2
+xw_guard_min_use <- 0.01
+
+# What `new` would lose against the published `old`, one string per problem; none = character(0).
+xw_publish_problems <- function(new, old) {
+  use <- vapply(old, function(x) mean(!is.na(x)), numeric(1))
+  used <- names(old)[!is.na(use) & use > xw_guard_min_use]
+  out <- character()
+  gone <- setdiff(used, names(new))
+  if (length(gone)) {
+    out <- c(out, glue::glue("lost {length(gone)} published column(s): {paste(utils::head(gone, 10), collapse = ', ')}"))
+  }
+  emptied <- purrr::keep(intersect(used, names(new)), function(col) all(is.na(new[[col]])))
+  if (length(emptied)) {
+    out <- c(out, glue::glue(
+      "{length(emptied)} published column(s) are now all null: {paste(utils::head(emptied, 10), collapse = ', ')}"
+    ))
+  }
+  distinct_ids <- function(x) length(unique(x[!is.na(x)]))
+  xw_big <- function(n) formatC(n, big.mark = ",", format = "d")
+  for (col in intersect(grep("_id$", names(old), value = TRUE), names(new))) {
+    was <- distinct_ids(old[[col]])
+    now <- distinct_ids(new[[col]])
+    if (was - now > max(xw_guard_shrink * was, xw_guard_free)) {
+      out <- c(out, glue::glue("distinct {col} fell from {xw_big(was)} to {xw_big(now)}"))
+    }
+  }
+  as.character(out)
+}
+
+# The published parquet of season `y`, or NULL when the release has none (404). Any other
+# failed download stops: a file that cannot be read is one the new build can't be checked against.
+xw_published_player_crosswalk <- function(y, tag = "nba_crosswalk") {
+  name <- glue::glue("nba_player_crosswalk_{y}.parquet")
+  url <- glue::glue("https://github.com/sportsdataverse/sportsdataverse-data/releases/download/{tag}/{name}")
+  path <- tempfile(fileext = ".parquet")
+  on.exit(unlink(path), add = TRUE)
+  res <- curl::curl_fetch_disk(url, path)
+  if (res$status_code == 404) return(NULL)
+  if (res$status_code != 200) stop(glue::glue("{name}: HTTP {res$status_code}"), call. = FALSE)
+  as.data.frame(arrow::read_parquet(path, mmap = FALSE))
+}
+
+# stop() when publishing `xwalk` would lose published data, before anything is written to the
+# tree or uploaded. SDV_SKIP_PUBLISH_GUARD=1 (as in Python) publishes anyway, with a warning.
+xw_check_publish <- function(xwalk, y, published = xw_published_player_crosswalk) {
+  found <- tryCatch({
+    old <- published(y)
+    if (is.null(old)) character() else xw_publish_problems(xwalk, old)
+  }, error = function(e) {
+    paste("could not compare with the published file:", conditionMessage(e))
+  })
+  if (length(found) == 0) {
+    cli::cli_alert_info("player crosswalk {y}: publish guard ok")
+    return(invisible(TRUE))
+  }
+  text <- glue::glue("player crosswalk {y}: {paste(found, collapse = '; ')}")
+  if (tolower(trimws(Sys.getenv("SDV_SKIP_PUBLISH_GUARD"))) %in% c("1", "true", "yes")) {
+    cli::cli_alert_warning("{text} -- publishing anyway (SDV_SKIP_PUBLISH_GUARD is set)")
+    return(invisible(FALSE))
+  }
+  cat(glue::glue("::error ::{text}. Not published."), "\n", sep = "")
+  stop(glue::glue(
+    "{text}. Not published; the release and the tree keep their current file. ",
+    "If the loss is intended, rerun with SDV_SKIP_PUBLISH_GUARD=1."
+  ), call. = FALSE)
+}
+
 # Upsert one season's row into the crosswalk manifest: replace that season's row (a blind
 # append left duplicates), keep the column types, sort by season (nba_data_build io.py).
 xw_upsert_manifest <- function(manifest_path, y, row_count, endpoint = "hoopR::nba_player_crosswalk()") {
