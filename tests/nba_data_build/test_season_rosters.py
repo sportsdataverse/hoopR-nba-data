@@ -176,6 +176,17 @@ def test_a_team_that_moved_on_early_comes_from_the_games(tmp_path):
     assert built.height == captured.filter(stayed).height + games.filter(moved).height
 
 
+def test_a_team_without_a_page_comes_from_the_games(tmp_path):
+    """The Lakers played but their page is missing, and the page of another team (1) has moved on."""
+    raw = _captures(tmp_path, {MAVERICKS: 2026, LAKERS: 2027})
+    (raw / CAPTURES / f"2026/{LAKERS}.json").rename(raw / CAPTURES / "2026/1.json")
+    built = reshapers.rosters_builder(2026, raw_root=raw, base=BASE)
+    games = reshapers._rosters_from_games(2026, BASE)
+    moved = pl.col("team_id") == LAKERS
+    assert built["team_id"].unique().sort().to_list() == sorted([MAVERICKS, LAKERS])
+    assert built.filter(moved).equals(games.filter(moved))
+
+
 def test_a_team_that_moved_on_early_fails_without_the_games(tmp_path):
     """Leaving the published file up is better than publishing the season without the team."""
     raw = _captures(tmp_path, {MAVERICKS: 2026, LAKERS: 2027})
