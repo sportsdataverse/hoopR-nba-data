@@ -57,8 +57,8 @@ player's stay empty until `scripts/cron_alt_fill.sh` fills them.
 
 One **derived** dataset (17) comes last: `percentiles`, 99-rung ladders of
 team-game rates from sportsdataverse-py's `analytics` functions, built from the
-tree's team_box + schedules, 1994 on. The daily Python run builds and publishes it only
-when the repo variable `SDV_PUBLISH_DERIVED` is `1` (`-l R` never does); a failure
+tree's team_box + schedules, 1994 on. The daily Python run builds and publishes it, unless the repo variable
+`SDV_PUBLISH_DERIVED` is `0` (`-l R` never does); a failure
 there warns and never fails the run. A backfill is `-l derived`.
 
 `team_box` undoes two ESPN faults in both languages (`repairs.repair_team_box_totals`,
