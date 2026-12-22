@@ -10,7 +10,11 @@
 # `.rds` is written natively by io.write_dataset in the same pass as the
 # parquet, so there is no separate serialize step.
 #
-# Usage: bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 [-l python|R]
+# Usage: bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 [-l python|R|team_box|derived]
+#
+# Two partial modes for past seasons. Both publish, and both leave every other dataset alone:
+#   -l team_box  rebuilds team_box from the raw repo, with the pbp in the committed tree
+#   -l derived   builds percentiles from the committed tree
 set -uo pipefail
 
 # -l selects the language for the raw-derived datasets. Python is the
@@ -25,19 +29,22 @@ while getopts s:e:l: flag; do
     s) START_YEAR=${OPTARG};;
     e) END_YEAR=${OPTARG};;
     l) LANG_MODE=${OPTARG};;
-    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R]" >&2; exit 2;;
+    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|team_box|derived]" >&2; exit 2;;
   esac
 done
 START_YEAR=${START_YEAR:-}
 END_YEAR=${END_YEAR:-$START_YEAR}
 LANG_MODE=${LANG_MODE:-python}
 if [ -z "$START_YEAR" ]; then
-  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R]" >&2
+  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|team_box|derived]" >&2
   exit 1
 fi
 case "$LANG_MODE" in
   python|R) ;;
-  *) echo "::error ::unknown -l '$LANG_MODE' (expected python or R)" >&2; exit 2;;
+  team_box) SDV_PUBLISH_DERIVED=0;;
+  # Somebody asked for these by name, so they build whatever SDV_PUBLISH_DERIVED says.
+  derived) SDV_PUBLISH_DERIVED=1;;
+  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R, team_box or derived)" >&2; exit 2;;
 esac
 
 # CI has no local hoopR-nba-raw checkout -- read raw over HTTP (the reason the
@@ -118,6 +125,25 @@ R_CROSSWALKS=(
 # droplet builds them from the stats archive instead (scripts/cron_crosswalks.sh, 2026-10-11).
 [ "${SDV_SKIP_CROSSWALKS:-0}" = "1" ] && { PY_CROSSWALKS=(); R_CROSSWALKS=(); }
 
+# Derived dataset (ACC-2026-0365) and what it reads out of THIS run's tree. Off in the daily run
+# until the repo variable SDV_PUBLISH_DERIVED is "1".
+PY_DERIVED=(
+    percentiles
+)
+declare -A DERIVED_DEPENDS_ON=(
+    [percentiles]="team_box schedules"
+)
+# First season (nba_data_build.config.FIRST_SEASON): an older one is not a failure.
+declare -A DERIVED_FIRST_SEASON=(
+    [percentiles]=1994
+)
+
+# The partial modes build no crosswalk, and -l team_box only its one dataset.
+case "$LANG_MODE" in
+  team_box) PY_DATASETS=(team_box); PY_CROSSWALKS=();;
+  derived) PY_DATASETS=(); PY_CROSSWALKS=();;
+esac
+
 mkdir -p logs
 ANY_FAILED=0
 
@@ -186,6 +212,7 @@ do
         git config --local user.name "Github Action"
         SEASON_RC=0
         PBP_FAILED=0
+        DS_FAILED=""
 
         # ::group:: markers collapse each dataset in the Actions UI; in the
         # tee'd season logfile they read as plain section headers.
@@ -198,6 +225,7 @@ do
                 team_box|player_box|shots|schedules)
                     if [ "$PBP_FAILED" = "1" ]; then
                         echo "::warning ::skipping nba_data_build $ds for season $i: the pbp build failed"
+                        DS_FAILED="${DS_FAILED:-} $ds"
                         return 0
                     fi
                     ;;
@@ -221,6 +249,39 @@ do
                 # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
                 # that pbp is out, so keep its local files and let the datasets that read it run
                 if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp nba/pbp; fi
+                if [ "$rc" != "3" ]; then DS_FAILED="${DS_FAILED:-} $ds"; fi
+            }
+            echo "::endgroup::"
+        }
+        # Derived datasets read the finished tree, so nothing depends on them. In the daily run a
+        # failure warns and never fails the run (the core datasets are the deliverable); a backfill
+        # asked for exactly these, so there it does.
+        run_py_derived() {
+            local ds="$1"
+            local dep
+            if [ "$i" -lt "${DERIVED_FIRST_SEASON[$ds]}" ]; then
+                echo "::notice ::nba_data_build $ds starts in ${DERIVED_FIRST_SEASON[$ds]}; season $i skipped"
+                return
+            fi
+            for dep in ${DERIVED_DEPENDS_ON[$ds]:-}; do
+                case " ${DS_FAILED:-} " in
+                    *" $dep "*)
+                        echo "::notice ::nba_data_build $ds for season $i skipped: $dep was not rebuilt this run and $ds reads its tree output"
+                        return
+                        ;;
+                esac
+            done
+            echo "::group::nba_data_build $ds $i"
+            # --allow-gaps in a backfill only, which publishes season by season. The daily run checks
+            # that the release has every season, so a hole a backfill left behind is reported.
+            local gaps=""
+            if [ "$LANG_MODE" = "derived" ]; then gaps="--allow-gaps"; fi
+            # shellcheck disable=SC2086
+            ( cd python && uv run python -m nba_data_build \
+                --dataset "$ds" -s "$i" -e "$i" --base ../nba --raw-root "$RAW_ROOT" $gaps --publish ) || {
+                rc=$?
+                echo "::warning ::nba_data_build $ds for season $i exited with code $rc (derived dataset; non-fatal in the daily run)"
+                if [ "$LANG_MODE" = "derived" ]; then SEASON_RC=$rc; fi
             }
             echo "::endgroup::"
         }
@@ -276,14 +337,19 @@ do
         # ::error line and EXIT code land in the season log and run summary; the
         # data still commits below. Python mode only: an R run does not write
         # nba/schedules/parquet unless SDV_R_UPLOAD_PBP=1, so the file there is
-        # not this run's output.
-        if [ "$LANG_MODE" != "R" ]; then
+        # not this run's output. The partial modes build no schedule.
+        if [ "$LANG_MODE" = "python" ]; then
             echo "::group::freshness $i"
             ( cd python && uv run python -m nba_data_build.freshness --base ../nba -s "$i" -e "$i" ) || {
                 rc=$?
                 if [ "$SEASON_RC" = "0" ]; then SEASON_RC=$rc; fi
             }
             echo "::endgroup::"
+        fi
+
+        # Last, so an optional dataset never holds the core ones back.
+        if [ "${SDV_PUBLISH_DERIVED:-}" = "1" ] && [ "$LANG_MODE" != "R" ]; then
+            for DS in "${PY_DERIVED[@]}"; do run_py_derived "$DS"; done
         fi
 
         echo "RSCRIPT_RC=$SEASON_RC" > "/tmp/_rscript_rc_${i}"

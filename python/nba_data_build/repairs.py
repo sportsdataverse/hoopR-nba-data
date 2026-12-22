@@ -1,4 +1,4 @@
-"""Season-level pbp repairs for upstream ESPN data defects.
+"""Season-level pbp and team box repairs for upstream ESPN data defects.
 
 Three published-data defects tracked on sportsdataverse/hoopR are repaired
 here at compile time (the raw ``final.json`` payloads are stored as-scraped
@@ -41,6 +41,9 @@ and are NOT rewritten -- the repair is a build step, mirrored in
 * **ACC-0214 -- signed spread.** ``game_spread`` is ESPN's signed home line
   (negative = home favored), ``-home_team_spread``, on every row: sdv-py before
   ACC-0214 and the lookup's own ``game_spread`` column are unsigned.
+
+The team box repair (:func:`repair_team_box_totals`) is mirrored in
+``R/espn_nba_02_team_box_creation.R``.
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import polars as pl
+from sportsdataverse.nba.nba_game_page import _repair_shifted_rebounds, _team_tov
 
 from nba_data_build import event_order
 from nba_data_build._logging import get_logger
@@ -393,3 +397,29 @@ def _inject_closing_spreads(out: pl.DataFrame, *, base: Path) -> pl.DataFrame:
         .alias("game_spread_available"),
     )
     return out.drop(["_inj_gs", "_inj_hts", "_inj_hf"])
+
+
+def repair_team_box_totals(out: pl.DataFrame) -> pl.DataFrame:
+    """Undo two faults in ESPN's NBA team boxes, with sdv-py's own rules (sportsdataverse-py #1786).
+
+    * **2002 to 2012:** ``total_turnovers`` is twice the team's count on every row. It becomes
+      ``team_turnovers``, which in these seasons (as in 1994 to 2001) already is the whole count,
+      players plus team.
+    * **2007-08 regular season:** the rebounds sit one column over. ``offensive_rebounds`` and
+      ``defensive_rebounds`` get their own values back, and ``total_rebounds`` is team + offensive +
+      defensive, as in every other season before 2021.
+
+    Every other row comes back unchanged, and so does a repaired one. A null total stays null (2018).
+    """
+    if "season" not in out.columns:
+        return out
+    out = _repair_shifted_rebounds(out)
+    if not {"turnovers", "team_turnovers", "total_turnovers"} <= set(out.columns):
+        return out
+    total = pl.col("total_turnovers")
+    return out.with_columns(
+        pl.when(total.is_not_null())
+        .then(_team_tov(out.columns))
+        .cast(out.schema["total_turnovers"])
+        .alias("total_turnovers")
+    )

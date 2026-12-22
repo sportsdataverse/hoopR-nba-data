@@ -66,6 +66,9 @@ KNOWN_UNPAIRED: dict[str, str] = {
         "R writes it inside espn_nba_01_pbp_creation.R (verified: saveRDS + "
         "write_parquet to nba/shots/) rather than as its own numbered stage."
     ),
+    # Derived from sportsdataverse-py's analytics function, which has no R port
+    # (ACC-2026-0365). hoopR reads the published files; it does not build them.
+    "percentiles": "computed by sportsdataverse.analytics.basketball_percentiles; no R port",
 }
 
 #: Numbered shims that are NOT datasets — orchestrators (``all``) or artifacts

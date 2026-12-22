@@ -53,12 +53,25 @@ R's player crosswalk, which builds from the ESPN parquet + stats.nba JSON
 archive with the same rows as Python's
 (`Rscript tests/r/player_crosswalk_parity.R --seasons <yr>[,<yr>]` compares
 them). R keeps the committed Fox / Yahoo ids but looks up none, so a new
-player's stay empty until `scripts/cron_alt_fill.sh` fills them:
+player's stay empty until `scripts/cron_alt_fill.sh` fills them.
+
+One **derived** dataset (17) comes last: `percentiles`, 99-rung ladders of
+team-game rates from sportsdataverse-py's `analytics` functions, built from the
+tree's team_box + schedules, 1994 on. The daily Python run builds and publishes it only
+when the repo variable `SDV_PUBLISH_DERIVED` is `1` (`-l R` never does); a failure
+there warns and never fails the run. A backfill is `-l derived`.
+
+`team_box` undoes two ESPN faults in both languages (`repairs.repair_team_box_totals`,
+`nba_repair_team_box_totals()` in R): `total_turnovers` at twice the count in 2002-2012, and
+the 2007-08 regular season's rebounds, one column over. `-l team_box` rebuilds and publishes
+just that dataset for past seasons.
 
 ```sh
 # Daily flow for a single end-year season (the CI entry point)
 bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026          # python (default)
 bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 -l R     # R rollback
+bash scripts/daily_nba_data_processor.sh -s 1994 -e 2026 -l derived   # build + PUBLISH only percentiles
+bash scripts/daily_nba_data_processor.sh -s 2002 -e 2012 -l team_box  # rebuild + PUBLISH only the team boxes
 
 # Range of seasons
 bash scripts/daily_nba_data_processor.sh -s 2024 -e 2026
@@ -111,7 +124,7 @@ ops/init/
   0000_create_hoopR_releases_init.R   # One-time bootstrap of release tags on sportsdataverse-data
   0001_push_existing_release_data.R   # One-time backfill of historical seasons into releases
 scripts/
-  daily_nba_data_processor.sh         # CI entry point; loops seasons (-l python|R), commits + pushes
+  daily_nba_data_processor.sh         # CI entry point; loops seasons (-l python|R|team_box|derived), commits + pushes
   daily_nba_python_processor.sh       # deprecated shim -> daily_nba_data_processor.sh -l python
   daily_nba_R_processor.sh            # deprecated shim -> daily_nba_data_processor.sh -l R
 nba/                                   # Committed compiled output (one folder per dataset)
@@ -329,6 +342,7 @@ human author is the sole attributable contributor.
 | [`python/espn_nba_14_schedules_creation.py`](python/espn_nba_14_schedules_creation.py) | [`schedules`](docs/datasets/schedules.md) | [`espn_nba_schedules`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_schedules) | 2026-11-13 |
 | [`python/espn_nba_15_shots_creation.py`](python/espn_nba_15_shots_creation.py) | [`shots`](docs/datasets/shots.md) | [`espn_nba_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_shots) | 2026-11-13 |
 | [`python/espn_nba_16_player_core_creation.py`](python/espn_nba_16_player_core_creation.py) | [`player_core`](docs/datasets/player_core.md) | [`espn_nba_player_core`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_player_core) | 2026-11-13 |
+| [`python/espn_nba_17_percentiles_creation.py`](python/espn_nba_17_percentiles_creation.py) | [`percentiles`](docs/datasets/percentiles.md) | [`espn_nba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_percentiles) | — |
 <!-- END GENERATED: datasets -->
 
 ## Alt-source crosswalk fill (droplet cron)

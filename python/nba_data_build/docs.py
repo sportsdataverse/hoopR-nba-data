@@ -4,14 +4,13 @@ Answers, for every dataset: **what builds it, where it is published, what is
 in it, and when it last ran.** A straight port of
 ``hoopR-mbb-data/python/mbb_data_build/docs.py``, with the same limits:
 
-* This package has no ``models.py`` (pydantic schema declarations) and no
-  ``column_descriptions.yaml`` -- both are their own deferred phase, not
-  something to fabricate here. Column tables are therefore derived from a
-  REAL committed parquet found under ``nba/**/parquet/`` rather than a
-  hand-declared schema, and every description cell is empty (an honest TODO,
-  not an invented sentence).
-* ``config.REGISTRY`` (16 datasets, ``nba_data_build.config``) drives PAGES
-  directly.
+* This package has no ``models.py`` (pydantic schema declarations), and
+  ``column_descriptions.yaml`` covers only ``percentiles`` so far -- the rest is
+  its own deferred phase, not something to fabricate here. Column tables are
+  therefore derived from a REAL committed parquet found under
+  ``nba/**/parquet/`` rather than a hand-declared schema, and a description
+  cell without a text is empty (an honest TODO, not an invented sentence).
+* ``config.REGISTRY`` (``nba_data_build.config``) drives PAGES directly.
 
 **Not wired into the CI drift gate.** ``tests.yml`` sparse-checks out
 ``python tests scripts R pyproject.toml uv.lock`` -- no ``nba/`` -- so a
@@ -40,8 +39,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import polars as pl
+import yaml
 
-from nba_data_build.config import REGISTRY, DatasetSpec
+from nba_data_build.config import FIRST_SEASON, REGISTRY, DatasetSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_DIR = REPO_ROOT / "docs" / "datasets"
@@ -70,6 +70,7 @@ BUILDER: dict[str, str] = {
     "schedules": "python/espn_nba_14_schedules_creation.py",
     "shots": "python/espn_nba_15_shots_creation.py",
     "player_core": "python/espn_nba_16_player_core_creation.py",
+    "percentiles": "python/espn_nba_17_percentiles_creation.py",
 }
 
 #: Every documented page: exactly the registry's datasets.
@@ -84,11 +85,32 @@ AUTOMATION = (
     "sets `SDV_SKIP_CROSSWALKS=1`: the three crosswalks are built on the "
     "droplet by `scripts/cron_crosswalks.sh`."
 )
+AUTOMATION_DERIVED = (
+    "`.github/workflows/daily_nba.yml` -- the daily `-l python` run builds and publishes this "
+    "dataset only while the repository variable `SDV_PUBLISH_DERIVED` is `1`. "
+    "`scripts/daily_nba_data_processor.sh -l derived` (the workflow's `only: derived` input) "
+    "builds and publishes past seasons. There is no R version."
+)
 
 assert set(BUILDER) == set(REGISTRY), "BUILDER must cover exactly the registry's datasets"
 
 #: dataset -> what a reader has to know before using it, shown at the top of its page.
 NOTES: dict[str, str] = {
+    "team_box": (
+        "`turnovers` is the sum of the players' turnovers. `total_turnovers` adds the team's own "
+        "(five-second calls and the like) and is the count a box score prints. `team_turnovers` is "
+        "the team's own from 2013; in 1994 to 2012 ESPN puts the whole count there. The build "
+        "undoes two ESPN faults: `total_turnovers` at twice the count in every game of 2002 to "
+        "2012, and the 2007-08 regular season's rebounds, which sit one column over. "
+        "`total_rebounds` includes team rebounds in every season before 2019-20 and in none after "
+        "2020-21; those two seasons are mixed."
+    ),
+    "percentiles": (
+        "The 1st to 99th percentile of team-game rates in a season, one row per percentile. Each "
+        "column is ranked on its own, so a row is not one team's game. For turnover rate, low is "
+        "good. Seasons from 1994. The play-in, the All-Star games and the Cup final are left "
+        "out."
+    ),
     "rosters": (
         "ESPN's roster endpoint only answers with today's roster. A season captured while it was "
         "current holds that roster. An earlier season is built from its game rosters: one row per "
@@ -144,8 +166,13 @@ LOADERS: dict[str, tuple[str, str]] = {
     "schedules": ("hoopR::load_nba_schedule()", "sportsdataverse.nba.load_nba_schedule()"),
     "shots": ("hoopR::load_nba_shots()", "sportsdataverse.nba.load_nba_shots()"),
     "player_core": ("hoopR::load_nba_player_core()", "sportsdataverse.nba.load_nba_player_core()"),
+    "percentiles": ("hoopR::load_nba_percentiles()", "sportsdataverse.nba.load_nba_percentiles()"),
 }
 assert set(LOADERS) == set(REGISTRY), "LOADERS must cover exactly the registry's datasets"
+
+#: Datasets whose loaders are not in a hoopR / sportsdataverse-py version yet: they follow the
+#: first published files. Drop a name here when its loaders ship.
+LOADERS_PENDING = frozenset({"percentiles"})
 
 _TEAM = "ESPN team id; the same id in every ESPN dataset here (joins `team_id`)."
 #: id column -> what it joins to. A page lists the ones its schema carries, so
@@ -213,11 +240,20 @@ def _schema(dataset: str) -> pl.Schema | None:
     spec = REGISTRY[dataset]
     path = _latest_parquet(spec)
     if path is None:
-        return None
+        return _contract_schema(dataset)
     try:
         return pl.scan_parquet(path).collect_schema()
     except Exception:
         return None
+
+
+def _contract_schema(dataset: str) -> pl.Schema | None:
+    """The columns sdv-py promises for the derived dataset, for use before a season is committed."""
+    if dataset == "percentiles":
+        from sportsdataverse.analytics.basketball_percentiles import PERCENTILES_SCHEMA
+
+        return pl.Schema(PERCENTILES_SCHEMA)
+    return None
 
 
 def release_status(tag: str, *, live: bool) -> dict[str, str]:
@@ -249,23 +285,29 @@ def release_status(tag: str, *, live: bool) -> dict[str, str]:
 def column_table(dataset: str) -> str:
     """The ``col_name | type | description`` table for one dataset.
 
-    Descriptions are always blank -- ``column_descriptions.yaml`` doesn't
-    exist yet for this package (spec D39/D40 authoring is separate follow-up
-    work); an empty cell here is the honest state, not a placeholder bug.
+    ``column_descriptions.yaml`` holds texts for ``percentiles`` only (spec
+    D39/D40 authoring of the rest is separate follow-up work); an empty cell
+    here is the honest state, not a placeholder bug.
     """
     schema = _schema(dataset)
     if schema is None:
         return "_No committed parquet found locally to derive a schema from._\n"
+    path = Path(__file__).with_name("column_descriptions.yaml")
+    texts = yaml.safe_load(path.read_text(encoding="utf-8"))
     lines = ["| col_name | type | description |", "|---|---|---|"]
     for name, dtype in schema.items():
-        lines.append(f"| `{name}` | {dtype} | |")
+        text = texts.get(f"{dataset}.{name}", "")
+        lines.append(f"| `{name}` | {dtype} | {text} |" if text else f"| `{name}` | {dtype} | |")
     return "\n".join(lines) + "\n"
 
 
 def load_table(dataset: str) -> str:
     """The R + Python loader that reads this dataset's release."""
     r_loader, py_loader = LOADERS[dataset]
-    return f"| | |\n|---|---|\n| **R** | `{r_loader}` |\n| **Python** | `{py_loader}` |\n"
+    table = f"| | |\n|---|---|\n| **R** | `{r_loader}` |\n| **Python** | `{py_loader}` |\n"
+    if dataset in LOADERS_PENDING:
+        table += "\nThese loaders are not released yet; they follow the first published files.\n"
+    return table
 
 
 def _join_target(column: str) -> str | None:
@@ -335,7 +377,7 @@ def dataset_page(dataset: str, *, live: bool) -> str:
 {join_table(dataset)}
 ## Automation
 
-{AUTOMATION}
+{AUTOMATION_DERIVED if dataset in FIRST_SEASON else AUTOMATION}
 
 ## Columns
 

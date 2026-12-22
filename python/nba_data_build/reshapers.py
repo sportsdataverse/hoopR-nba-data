@@ -1112,6 +1112,29 @@ def crosswalk_fill_alt(kind: str, season: int, *, base: Path, archive_root: Path
     return out
 
 
+def _tree_season(base: Path, dataset: str, season: int) -> pl.DataFrame:
+    """One built season out of the tree; a missing file raises."""
+    from nba_data_build.config import REGISTRY
+
+    path = Path(base) / dataset / "parquet" / f"{REGISTRY[dataset].stem}_{season}.parquet"
+    if not path.exists():
+        raise MissingInputError(f"{dataset} {season}: {path} is not built")
+    return pl.read_parquet(path)
+
+
+def percentiles_builder(season: int, *, raw_root: Path, base: Path) -> pl.DataFrame:
+    """The season's 99-rung ladder of team-game rates, from the tree's team_box + schedules."""
+    from sportsdataverse.analytics.basketball_percentiles import (
+        basketball_percentiles,
+        basketball_team_games,
+    )
+
+    games = basketball_team_games(
+        _tree_season(base, "team_box", season), _tree_season(base, "schedules", season), "nba"
+    )
+    return basketball_percentiles(games)
+
+
 SEASON_BUILDERS: dict = {
     "schedules": schedules_builder,
     "shots": shots_builder,
@@ -1126,11 +1149,15 @@ SEASON_BUILDERS: dict = {
     "team_crosswalk": _crosswalk_builder("team"),
     "schedule_crosswalk": _crosswalk_builder("schedule"),
     "player_crosswalk": _crosswalk_builder("player"),
+    "percentiles": percentiles_builder,
 }
 
-#: Datasets whose builder never opens the raw repo (live-source crosswalks).
-#: ``build_season`` skips the raw-root resolution for these.
-NO_RAW_INPUT: frozenset = frozenset({"team_crosswalk", "schedule_crosswalk", "player_crosswalk"})
+#: The datasets ``--fill-alt`` and ``--from-archive`` apply to.
+CROSSWALKS: frozenset = frozenset({"team_crosswalk", "schedule_crosswalk", "player_crosswalk"})
+
+#: Datasets whose builder never opens the raw repo (live-source crosswalks, and percentiles,
+#: which reads this tree). ``build_season`` skips the raw-root resolution for these.
+NO_RAW_INPUT: frozenset = CROSSWALKS | {"percentiles"}
 
 
 # --- season-level post-processing (after the per-game concat) -----------------
@@ -1430,10 +1457,12 @@ def _refresh_possession_context(before: pl.DataFrame, after: pl.DataFrame) -> pl
 def team_box_season_postprocess(out: pl.DataFrame, *, base: str | Path = "nba") -> pl.DataFrame:
     """espn_nba_02:69-72 -- a season whose payload union lacks ``largest_lead``
     still ships it, as an all-null String column appended last (same
-    long-tail-schema-drift rationale as the WNBA sibling). Then the
-    second-chance team columns, counted from the season's built pbp."""
+    long-tail-schema-drift rationale as the WNBA sibling). Then ESPN's
+    doubled turnovers and shifted rebounds (:func:`repairs.repair_team_box_totals`),
+    and the second-chance team columns, counted from the season's built pbp."""
     if "largest_lead" not in out.columns and out.width > 1:
         out = out.with_columns(pl.lit(None, dtype=pl.Utf8).alias("largest_lead"))
+    out = repairs.repair_team_box_totals(out)
     pbp = _season_pbp(out, base)
     _warn_uncovered(out, pbp, "team_box")
     return team_box_with_second_chance(out, pbp)

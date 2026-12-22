@@ -116,7 +116,8 @@ local({
     espn_nba_standings            = "NBA Standings Data (from ESPN)",
     espn_nba_draft                = "NBA Draft Data (from ESPN)",
     espn_nba_game_rosters         = "NBA Per-Game Rosters Data (from ESPN)",
-    espn_nba_officials            = "NBA Per-Game Officials Data (from ESPN)"
+    espn_nba_officials            = "NBA Per-Game Officials Data (from ESPN)",
+    espn_nba_percentiles          = "NBA Percentiles of Team-Game Rates (from ESPN)"
   )
   for (tag in names(nba_new)) {
     tryCatch(

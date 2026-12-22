@@ -130,6 +130,55 @@ nba_repair_team_box <- function(tb, pb) {
   tb
 }
 
+# --- ESPN's doubled turnovers and shifted rebounds -------------------------
+# Mirrors python/nba_data_build/repairs.py::repair_team_box_totals.
+# 2002 to 2012: total_turnovers is twice the team's count on every row; it
+# becomes team_turnovers, which in these seasons (as in 1994 to 2001) already
+# is the whole count, players plus team.
+# 2007-08 regular season: the rebounds sit one column over (team rebounds under
+# offensive_rebounds, offensive under defensive_rebounds, and team + 2 x
+# offensive + defensive under total_rebounds). A game is shifted when
+# total - offensive - defensive is 20 or more for both teams: the lower of the
+# two never passes 19 in any other game of 1994 to 2027.
+nba_repair_team_box_totals <- function(tb) {
+  if (is.null(tb) || nrow(tb) == 0 || !("season" %in% colnames(tb))) {
+    return(tb)
+  }
+  to_int <- function(x) suppressWarnings(as.integer(as.character(x)))
+  put <- function(col, rows, value) {
+    x <- tb[[col]]
+    x[rows] <- if (is.character(x)) as.character(value[rows]) else value[rows]
+    x
+  }
+  season <- to_int(tb$season)
+
+  rebounds <- c("game_id", "offensive_rebounds", "defensive_rebounds", "total_rebounds")
+  if (all(rebounds %in% colnames(tb))) {
+    orb <- to_int(tb$offensive_rebounds)
+    drb <- to_int(tb$defensive_rebounds)
+    total <- to_int(tb$total_rebounds)
+    gap <- total - orb - drb
+    lower <- stats::ave(gap, tb$game_id, FUN = function(g) {
+      if (all(is.na(g))) NA_integer_ else min(g, na.rm = TRUE)
+    })
+    shifted <- which(season == 2008L & lower >= 20L)
+    tb$offensive_rebounds <- put("offensive_rebounds", shifted, drb)
+    tb$defensive_rebounds <- put("defensive_rebounds", shifted, gap - drb)
+    tb$total_rebounds <- put("total_rebounds", shifted, total - drb)
+  }
+
+  if (all(c("turnovers", "team_turnovers", "total_turnovers") %in% colnames(tb))) {
+    own <- to_int(tb$turnovers)
+    team <- to_int(tb$team_turnovers)
+    doubled <- which(
+      season >= 2002L & season <= 2012L &
+        to_int(tb$total_turnovers) == 2L * team & team >= own & team > 0L
+    )
+    tb$total_turnovers <- put("total_turnovers", doubled, team)
+  }
+  tb
+}
+
 # --- compile into team_box_{year}.parquet ---------
 
 nba_team_box_games <- function(y) {
@@ -182,6 +231,7 @@ nba_team_box_games <- function(y) {
       espn_df <- espn_df %>%
         dplyr::relocate("largest_lead", .after = last_col())
     }
+    espn_df <- nba_repair_team_box_totals(espn_df)
 
     if (r_upload_pbp) {
       cli::cli_progress_step(

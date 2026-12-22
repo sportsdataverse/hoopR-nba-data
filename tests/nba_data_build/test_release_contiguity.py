@@ -23,6 +23,13 @@ def test_interior_hole_is_reported_and_edges_are_not():
     assert publish.missing_interior_seasons(SPEC, _assets(2019, 2022, 2023)) == [2020, 2021]
 
 
+def test_a_derived_release_is_checked_from_its_first_season():
+    """A backfill that starts late leaves a hole at the front, which the files alone cannot show."""
+    spec = REGISTRY["percentiles"]
+    names = [f"{spec.stem}_{s}.parquet" for s in (1996, 1997, 1999)]
+    assert publish.missing_interior_seasons(spec, names) == [1994, 1995, 1998]
+
+
 def test_parquet_without_rds_is_reported():
     names = _assets(2019, 2020) + _assets(2021, rds=False)
     assert publish.seasons_missing_rds(SPEC, names) == [2021]

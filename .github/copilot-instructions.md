@@ -47,8 +47,9 @@ and is not installed as a library by users.
 
 - Branch from `main`; `main` is the default and release branch.
 - CI entry point:
-  `scripts/daily_nba_data_processor.sh -s <START> -e <END> [-l python|R]`
-  (python is the default; `-l R` is the retained rollback path).
+  `scripts/daily_nba_data_processor.sh -s <START> -e <END> [-l python|R|team_box|derived]`
+  (python is the default; `-l R` is the retained rollback path; the last two
+  build and publish only the team boxes / only percentiles).
   `scripts/daily_nba_python_processor.sh` and
   `scripts/daily_nba_R_processor.sh` are deprecation shims that exec it.
 - Compile scripts call into `sportsdataverse/hoopR`. Fix ESPN parser bugs
@@ -92,7 +93,7 @@ Outputs written to:
 
 Release tags on `sportsdataverse-data`:
 `espn_nba_schedules`, `espn_nba_pbp`, `espn_nba_team_boxscores`,
-`espn_nba_player_boxscores`. CSV variants are release-only; local
+`espn_nba_player_boxscores`, `espn_nba_percentiles`. CSV variants are release-only; local
 mirror keeps `.rds` + `.parquet`.
 
 ## Code Style
