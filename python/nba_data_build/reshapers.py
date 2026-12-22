@@ -434,8 +434,12 @@ def _read_rosters(season: int, raw_root: Path) -> dict[int, dict]:
 
 
 def _own_rosters(rosters: dict[int, dict], season: int) -> dict[int, dict]:
-    """The payloads as given, or none when any was captured in a later season."""
-    if any(_captured_after(p, season) for p in rosters.values()):
+    """The payloads as given, or none when most were captured in a later season.
+
+    ESPN does not move every team on at once (17 of the 699 men's college pages filed under 2025 still
+    say 2025, the rest 2026), so one page that moved early must not discard the season's.
+    """
+    if sum(_captured_after(p, season) for p in rosters.values()) * 2 > len(rosters):
         log.info("team_rosters %s: captured in a later season, not used", season)
         return {}
     return rosters

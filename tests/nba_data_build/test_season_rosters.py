@@ -4,6 +4,7 @@ ESPN's roster endpoint ignores the season, so the captures filed under 2025 (Jun
 Fixtures: slices of the published 2025 and 2026 files, and two of those raw captures.
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -122,6 +123,25 @@ def test_captures_of_the_season_itself_are_still_used(raw_2026):
     assert set(TODAY_ONLY) <= set(cols)
     left = built.sort(KEYS).select(pl.col(cols).cast(pl.String))
     assert left.equals(published.sort(KEYS).select(pl.col(cols).cast(pl.String)))
+
+
+def _file_capture(root: Path, team_id: int, year: int) -> None:
+    payload = json.loads((RAW / CAPTURES / f"2025/{MAVERICKS}.json").read_text())
+    payload["season"]["year"] = year
+    folder = root / CAPTURES / "2026"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{team_id}.json").write_text(json.dumps(payload))
+
+
+def test_one_early_page_does_not_discard_the_seasons_captures(tmp_path):
+    """ESPN does not move every team on at once, so the season is judged on most of its pages."""
+    for team_id, year in ((1, 2026), (2, 2026), (3, 2027)):
+        _file_capture(tmp_path, team_id, year)
+    built = reshapers.rosters_builder(2026, raw_root=tmp_path, base=BASE)
+    assert built["status_id"].null_count() == 0
+    _file_capture(tmp_path, 2, 2027)
+    built = reshapers.rosters_builder(2026, raw_root=tmp_path, base=BASE)
+    assert built["status_id"].null_count() == built.height
 
 
 def test_later_captures_without_the_season_files_fail_the_build(tmp_path):

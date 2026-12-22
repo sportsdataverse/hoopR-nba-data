@@ -199,9 +199,9 @@ the evidence for each number.
 ### Past-season rosters
 
 ESPN's roster endpoint only answers with today's roster, so a capture can hold a later season's players (the 2025
-one does; the payload's `season.year` says so). `rosters_builder` ignores such captures and builds the season from
-the built `game_rosters`, `player_core` and `player_box` under `nba/`. Any season from 2002 builds,
-from `python/` as the daily script does:
+one does; the payload's `season.year` says so). When most of a season's captures are from a later one,
+`rosters_builder` ignores them all and builds the season from the built `game_rosters`, `player_core` and
+`player_box` under `nba/`. Any season from 2002 builds, from `python/` as the daily script does:
 `uv run python -m nba_data_build --dataset rosters -s 2002 -e 2025 --base ../nba --raw-root <raw checkout or URL>`.
 
 - A season with only later captures fails (exit 1) when one of those three files is missing, so the daily order
