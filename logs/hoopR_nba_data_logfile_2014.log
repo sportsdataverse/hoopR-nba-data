@@ -1,0 +1,18 @@
+From https://github.com/sportsdataverse/hoopR-nba-data
+ * branch            main       -> FETCH_HEAD
+::group::nba_data_build percentiles 2014
+2026-12-22 08:54:00 [INFO] nba_data_build: percentiles 2014: season-level build starting (raw=None via disk)
+2026-12-22 08:54:00 [INFO] nba_data_build: wrote ../nba/percentiles/parquet/percentiles_2014.parquet (21.2KB) + percentiles_2014.rds (10.6KB), 99 rows x 27 cols; manifest n/a (not manifested)
+2026-12-22 08:54:01 [INFO] nba_data_build: percentiles 2014: publish guard ok
+2026-12-22 08:54:01 [INFO] nba_data_build: uploading percentiles_2014.rds (10.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:54:02 [INFO] nba_data_build: uploaded percentiles_2014.rds -> espn_nba_percentiles (asset 1/3)
+2026-12-22 08:54:02 [INFO] nba_data_build: uploading percentiles_2014.csv (34.4KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:54:03 [INFO] nba_data_build: uploaded percentiles_2014.csv -> espn_nba_percentiles (asset 2/3)
+2026-12-22 08:54:03 [INFO] nba_data_build: uploading percentiles_2014.parquet (21.2KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:54:04 [INFO] nba_data_build: uploaded percentiles_2014.parquet -> espn_nba_percentiles (asset 3/3)
+2026-12-22 08:54:11 [INFO] nba_data_build: stamped espn_nba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:54:11 [INFO] nba_data_build: percentiles 2014: done -- 99 rows in 11.7s
+2026-12-22 08:54:11 [INFO] nba_data_build: percentiles 2014: season complete -- 99 rows
+::endgroup::
+season 2014 EXIT=0
+pushed: NBA Data Updated (Start: 2014 End: 2014) (attempt 1)
