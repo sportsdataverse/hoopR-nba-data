@@ -212,7 +212,9 @@ one does; the payload's `season.year` says so). When most of a season's captures
   too: the build switches to the game rosters and the publish guard refuses it, so the run goes red and the last good
   file stays published. Stop building rosters for that season; there is nothing newer to publish.
 - Only team ids 1 to 30 are franchises; the All-Star sides have higher ids and are left out.
-- The R script (`espn_nba_04`) can't build from the game rosters: it publishes nothing for such a season.
+- When only a few teams' captures are from a later season, those teams and any without a capture come from the game rosters, the rest from
+  their captures. The build fails (exit 1) when the three files are missing or `game_rosters` is older than `player_box`.
+- The R script (`espn_nba_04`) can't build from the game rosters: with even one such capture it publishes nothing.
 
 ## Conventions
 
