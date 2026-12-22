@@ -710,8 +710,7 @@ xw_stage_season <- function(y, committed_dir = file.path("nba", "crosswalk", "pa
 # --- publish guard -----------------------------------------------------------
 # R twin of nba_data_build/publish_guard.py for this one dataset (its _compare, crosswalk
 # branch), same limits: DEFAULT_SHRINK, _FREE_GAMES and MIN_COLUMN_USE. Only the distinct ids
-# count: a dropped duplicate, or a row no provider matched, loses nothing. Ids are compared as text,
-# where Python reads them as integers and so skips Yahoo's few "nba.p.5338" ones.
+# count: a dropped duplicate, or a row no provider matched, loses nothing.
 xw_guard_shrink <- 0.01
 xw_guard_free <- 2
 xw_guard_min_use <- 0.01
