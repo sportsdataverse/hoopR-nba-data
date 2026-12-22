@@ -19,9 +19,10 @@ act as sort keys (total order; duplicate rows compare as multisets).
 
 import polars as pl
 import pytest
+from nba_data_build import reshapers
 
 from tests.nba_data_build._parity_helpers import assert_parquet_parity
-from tests.nba_data_build.conftest import oracle_path
+from tests.nba_data_build.conftest import RAW_ROOT, _skip_if_no_raw_checkout, oracle_path
 
 
 def _oracle_kind(path) -> str:
@@ -34,7 +35,6 @@ def _oracle_kind(path) -> str:
 @pytest.mark.parametrize(
     ("dataset", "stem", "keys"),
     [
-        ("rosters", "rosters", ["team_id", "athlete_id"]),
         ("team_season_stats", "team_season_stats", None),
         ("standings", "standings", None),
     ],
@@ -46,6 +46,26 @@ def test_season_dataset_parity_full_2025(dataset, stem, keys, built_base):
     keys = keys if keys is not None else all_cols
     sample = [c for c in all_cols if c not in keys]
     assert_parquet_parity(py, oracle, keys=keys, sample_cols=sample)
+
+
+def test_rosters_parity_2025_captures(tmp_path):
+    """The release filed ESPN's June 2026 rosters under 2025; build them under the season they describe."""
+    _skip_if_no_raw_checkout()
+    r = pl.read_parquet(oracle_path("rosters", "rosters"))
+    if reshapers.rosters_source(r):
+        pytest.skip(
+            "the 2025 file was rebuilt from its game rosters: no captured release to compare"
+        )
+    captures = tmp_path / "raw/nba/team_rosters/json"
+    captures.mkdir(parents=True)
+    (captures / "2026").symlink_to(RAW_ROOT / "nba/team_rosters/json/2025")
+    py = reshapers.rosters_builder(2026, raw_root=tmp_path / "raw", base=tmp_path)
+    oracle = tmp_path / "rosters_2026.parquet"
+    r.with_columns(pl.lit(2026, r.schema["season"]).alias("season")).write_parquet(oracle)
+    keys = ["team_id", "athlete_id"]
+    assert_parquet_parity(
+        py, oracle, keys=keys, sample_cols=[c for c in r.columns if c not in keys]
+    )
 
 
 def _split_count_names(df: pl.DataFrame) -> list[str]:

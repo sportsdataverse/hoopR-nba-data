@@ -57,7 +57,8 @@ export SDV_PY_NBA_STATS_RETRIES="${SDV_PY_NBA_STATS_RETRIES:-3}"
 export SDV_PY_NBA_STATS_BACKOFF="${SDV_PY_NBA_STATS_BACKOFF:-5}"
 
 # Dependency order: pbp/team_box/player_box first (schedules reads their
-# game-id sets; shots read the pbp parquet), then the rest.
+# game-id sets; shots read the pbp parquet), then the rest. rosters come after game_rosters:
+# a season whose team pages were captured later is built from them.
 PY_DATASETS=(
     pbp
     team_box
@@ -65,11 +66,11 @@ PY_DATASETS=(
     player_core
     schedules
     shots
-    rosters
     player_season_stats
     team_season_stats
     standings
     game_rosters
+    rosters
     officials
     draft
 )

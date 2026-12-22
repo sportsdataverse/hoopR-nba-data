@@ -107,7 +107,8 @@ def build_season(
             ``allow_failed_games``, the raw season schedule cannot be read,
             no game reshaped, the season has no games and ``allow_empty`` is
             False or a scheduled game has already started, or (event order on)
-            a v3-era season placed no game.
+            a v3-era season placed no game. For ``rosters``: every capture is from a
+            later season and the files to build from instead are missing.
 
     Example:
         Quick start::
@@ -148,7 +149,10 @@ def build_season(
                 stats_root=Path(stats_root) if stats_root else None,
             )
         else:
-            out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
+            try:
+                out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
+            except reshapers.MissingInputError as exc:
+                raise BuildError(str(exc)) from exc
         player = dataset == "player_crosswalk" and not fill_alt
         try:
             if player:
@@ -164,7 +168,8 @@ def build_season(
                 "%s %s: season-level build produced 0 rows; nothing written", dataset, season
             )
             return out
-        io.write_dataset(out, spec, season, base=base)
+        source = reshapers.rosters_source(out) if dataset == "rosters" else None
+        io.write_dataset(out, spec, season, base=base, source_endpoint=source)
         if publish_release or dry_run:
             publish.publish_dataset(spec, season, base=base, dry_run=dry_run)
         if dataset == "schedules":
