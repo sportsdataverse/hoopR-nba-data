@@ -1,24 +1,18 @@
-::group::nba_data_build team_box 2005
-2026-12-22 08:34:17 [INFO] nba_data_build: team_box 2005: per-game build starting -- 1315 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
-2026-12-22 08:34:42 [INFO] nba_data_build: team_box 2005: 250/1315 games collected
-2026-12-22 08:34:42 [INFO] nba_data_build: team_box 2005: 500/1315 games collected
-2026-12-22 08:34:42 [INFO] nba_data_build: team_box 2005: 750/1315 games collected
-2026-12-22 08:34:42 [INFO] nba_data_build: team_box 2005: 1000/1315 games collected
-2026-12-22 08:34:42 [INFO] nba_data_build: team_box 2005: 1250/1315 games collected
-2026-12-22 08:34:42 [WARNING] nba_data_build: team_box 2005: 1 game(s) reshaped to no rows and are left out of the season: 250220032
-2026-12-22 08:34:42 [WARNING] nba_data_build: team_box: 21 game(s) not in the built pbp; their second-chance columns are null
-2026-12-22 08:34:50 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2005.parquet (192.9KB) + team_box_2005.rds (220.6KB), 2628 rows x 86 cols; manifest n/a (not manifested)
-2026-12-22 08:34:51 [INFO] nba_data_build: team_box 2005: publish guard ok
-2026-12-22 08:34:51 [INFO] nba_data_build: uploading team_box_2005.rds (220.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
-2026-12-22 08:34:53 [INFO] nba_data_build: uploaded team_box_2005.rds -> espn_nba_team_boxscores (asset 1/3)
-2026-12-22 08:34:53 [INFO] nba_data_build: uploading team_box_2005.csv (1.4MB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
-2026-12-22 08:34:56 [INFO] nba_data_build: uploaded team_box_2005.csv -> espn_nba_team_boxscores (asset 2/3)
-2026-12-22 08:34:56 [INFO] nba_data_build: uploading team_box_2005.parquet (192.9KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
-2026-12-22 08:34:58 [INFO] nba_data_build: uploaded team_box_2005.parquet -> espn_nba_team_boxscores (asset 3/3)
-2026-12-22 08:35:06 [INFO] nba_data_build: stamped espn_nba_team_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
-2026-12-22 08:35:06 [INFO] nba_data_build: team_box 2005: done -- 2628 rows from 1314/1315 games in 49.2s
-2026-12-22 08:35:06 [INFO] nba_data_build: team_box 2005: season complete -- 2628 rows
-2026-12-22 08:35:06 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
+From https://github.com/sportsdataverse/hoopR-nba-data
+ * branch            main       -> FETCH_HEAD
+::group::nba_data_build percentiles 2005
+2026-12-22 08:51:34 [INFO] nba_data_build: percentiles 2005: season-level build starting (raw=None via disk)
+2026-12-22 08:51:34 [INFO] nba_data_build: wrote ../nba/percentiles/parquet/percentiles_2005.parquet (21.3KB) + percentiles_2005.rds (10.8KB), 99 rows x 27 cols; manifest n/a (not manifested)
+2026-12-22 08:51:34 [INFO] nba_data_build: percentiles 2005: publish guard ok
+2026-12-22 08:51:34 [INFO] nba_data_build: uploading percentiles_2005.rds (10.8KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:51:36 [INFO] nba_data_build: uploaded percentiles_2005.rds -> espn_nba_percentiles (asset 1/3)
+2026-12-22 08:51:36 [INFO] nba_data_build: uploading percentiles_2005.csv (34.1KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:51:37 [INFO] nba_data_build: uploaded percentiles_2005.csv -> espn_nba_percentiles (asset 2/3)
+2026-12-22 08:51:37 [INFO] nba_data_build: uploading percentiles_2005.parquet (21.3KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
+2026-12-22 08:51:38 [INFO] nba_data_build: uploaded percentiles_2005.parquet -> espn_nba_percentiles (asset 3/3)
+2026-12-22 08:51:45 [INFO] nba_data_build: stamped espn_nba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:51:45 [INFO] nba_data_build: percentiles 2005: done -- 99 rows in 11.8s
+2026-12-22 08:51:45 [INFO] nba_data_build: percentiles 2005: season complete -- 99 rows
 ::endgroup::
 season 2005 EXIT=0
 pushed: NBA Data Updated (Start: 2005 End: 2005) (attempt 1)
