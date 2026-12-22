@@ -1,0 +1,22 @@
+::group::nba_data_build team_box 2012
+2026-12-22 08:40:21 [INFO] nba_data_build: team_box 2012: per-game build starting -- 1075 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-22 08:40:41 [INFO] nba_data_build: team_box 2012: 250/1075 games collected
+2026-12-22 08:40:41 [INFO] nba_data_build: team_box 2012: 500/1075 games collected
+2026-12-22 08:40:41 [INFO] nba_data_build: team_box 2012: 750/1075 games collected
+2026-12-22 08:40:41 [INFO] nba_data_build: team_box 2012: 1000/1075 games collected
+2026-12-22 08:40:41 [WARNING] nba_data_build: team_box 2012: 1 game(s) reshaped to no rows and are left out of the season: 320226031
+2026-12-22 08:40:48 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2012.parquet (166.6KB) + team_box_2012.rds (185.9KB), 2148 rows x 86 cols; manifest n/a (not manifested)
+2026-12-22 08:40:49 [INFO] nba_data_build: team_box 2012: publish guard ok
+2026-12-22 08:40:49 [INFO] nba_data_build: uploading team_box_2012.rds (185.9KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:40:51 [INFO] nba_data_build: uploaded team_box_2012.rds -> espn_nba_team_boxscores (asset 1/3)
+2026-12-22 08:40:51 [INFO] nba_data_build: uploading team_box_2012.csv (1.1MB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:40:53 [INFO] nba_data_build: uploaded team_box_2012.csv -> espn_nba_team_boxscores (asset 2/3)
+2026-12-22 08:40:53 [INFO] nba_data_build: uploading team_box_2012.parquet (166.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:40:55 [INFO] nba_data_build: uploaded team_box_2012.parquet -> espn_nba_team_boxscores (asset 3/3)
+2026-12-22 08:41:02 [INFO] nba_data_build: stamped espn_nba_team_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:41:02 [INFO] nba_data_build: team_box 2012: done -- 2148 rows from 1074/1075 games in 41.3s
+2026-12-22 08:41:02 [INFO] nba_data_build: team_box 2012: season complete -- 2148 rows
+2026-12-22 08:41:02 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
+::endgroup::
+season 2012 EXIT=0
+pushed: NBA Data Updated (Start: 2012 End: 2012) (attempt 1)
