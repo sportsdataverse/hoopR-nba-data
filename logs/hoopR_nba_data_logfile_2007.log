@@ -1,0 +1,24 @@
+::group::nba_data_build team_box 2007
+2026-12-22 08:36:02 [INFO] nba_data_build: team_box 2007: per-game build starting -- 1310 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-22 08:36:25 [INFO] nba_data_build: team_box 2007: 250/1310 games collected
+2026-12-22 08:36:25 [INFO] nba_data_build: team_box 2007: 500/1310 games collected
+2026-12-22 08:36:25 [INFO] nba_data_build: team_box 2007: 750/1310 games collected
+2026-12-22 08:36:25 [INFO] nba_data_build: team_box 2007: 1000/1310 games collected
+2026-12-22 08:36:25 [INFO] nba_data_build: team_box 2007: 1250/1310 games collected
+2026-12-22 08:36:25 [WARNING] nba_data_build: team_box 2007: 1 game(s) reshaped to no rows and are left out of the season: 270218032
+2026-12-22 08:36:25 [WARNING] nba_data_build: team_box: 16 game(s) not in the built pbp; their second-chance columns are null
+2026-12-22 08:36:33 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2007.parquet (191.6KB) + team_box_2007.rds (218.7KB), 2618 rows x 86 cols; manifest n/a (not manifested)
+2026-12-22 08:36:34 [INFO] nba_data_build: team_box 2007: publish guard ok
+2026-12-22 08:36:34 [INFO] nba_data_build: uploading team_box_2007.rds (218.7KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:36:36 [INFO] nba_data_build: uploaded team_box_2007.rds -> espn_nba_team_boxscores (asset 1/3)
+2026-12-22 08:36:36 [INFO] nba_data_build: uploading team_box_2007.csv (1.4MB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:36:38 [INFO] nba_data_build: uploaded team_box_2007.csv -> espn_nba_team_boxscores (asset 2/3)
+2026-12-22 08:36:38 [INFO] nba_data_build: uploading team_box_2007.parquet (191.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:36:40 [INFO] nba_data_build: uploaded team_box_2007.parquet -> espn_nba_team_boxscores (asset 3/3)
+2026-12-22 08:36:48 [INFO] nba_data_build: stamped espn_nba_team_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:36:48 [INFO] nba_data_build: team_box 2007: done -- 2618 rows from 1309/1310 games in 46.3s
+2026-12-22 08:36:48 [INFO] nba_data_build: team_box 2007: season complete -- 2618 rows
+2026-12-22 08:36:48 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
+::endgroup::
+season 2007 EXIT=0
+pushed: NBA Data Updated (Start: 2007 End: 2007) (attempt 1)
