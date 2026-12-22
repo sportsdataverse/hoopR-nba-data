@@ -196,6 +196,21 @@ the evidence for each number.
 - The module, its test and its fixtures are the same in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and
   wehoop-wnba-data: change all four together.
 
+### Past-season rosters
+
+ESPN's roster endpoint only answers with today's roster, so a capture can hold a later season's players (the 2025
+one does; the payload's `season.year` says so). `rosters_builder` ignores such captures and builds the season from
+the built `game_rosters`, `player_core` and `player_box` under `nba/`. Any season from 2002 builds:
+`uv run python -m nba_data_build --dataset rosters -s 2002 -e 2025`.
+
+- A season with only later captures fails (exit 1) when one of those three files is missing, so the daily order
+  builds `rosters` after `game_rosters`.
+- `age`, `experience_years`, `experience_display_value` and the `status_*` columns are null in a season built this
+  way. The published 2025 file has them (2026 values), so the publish guard refuses its first rebuild without
+  `skip_publish_guard` / `SDV_SKIP_PUBLISH_GUARD=1`.
+- Only team ids 1 to 30 are franchises; the All-Star sides have higher ids and are left out.
+- The R script (`espn_nba_04`) can't build from the game rosters: it publishes nothing for such a season.
+
 ## Conventions
 
 - **Season is end year** everywhere user-facing. `2026` means the 2025-26

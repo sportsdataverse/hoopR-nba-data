@@ -1,5 +1,7 @@
 # `rosters`
 
+ESPN's roster endpoint only answers with today's roster. A season captured while it was current holds that roster. An earlier season is built from its game rosters: one row per team and player listed for at least one game, so a traded player has a row per team, a player who sat out the whole season may have none, and the All-Star sides are left out. There `age`, `experience_years` and the `status_*` columns are null, because ESPN only knows today's values.
+
 `rosters` reshaper -- release tag [`espn_nba_rosters`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_rosters).
 
 | | |

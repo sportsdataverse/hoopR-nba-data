@@ -31,14 +31,15 @@ RAW_ROOT = _THIS_REPO.parent / "hoopR-nba-raw"
 _SEASON_BUILD_ORDER = [
     "team_box",
     "player_box",  # player_season_stats identity depends on this
+    "player_core",
     "schedules",  # depends on pbp/team_box/player_box game-id sets
     "shots",  # depends on pbp
-    "rosters",
     "team_season_stats",
     "player_season_stats",
     "standings",
     "draft",
     "game_rosters",
+    "rosters",  # 2025 is built from game_rosters, player_core and player_box
     "officials",
 ]
 
