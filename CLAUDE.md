@@ -199,7 +199,7 @@ the evidence for each number.
   that holds the refused files.
 - The R rollback path (`-l R`) doesn't go through it, except the player crosswalk: `xw_check_publish()` in
   `R/nba_player_crosswalk_helpers.R` applies the same crosswalk limits and the same override before it writes
-  or uploads anything. Change its limits together with the module's
+  or uploads anything, and the run then leaves the published crosswalk manifest alone. Change its limits together with the module's
   (`tests/nba_data_build/test_player_crosswalk_guard_r.py` compares the two, only where R is installed).
 - The module, its test and its fixtures are the same in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and
   wehoop-wnba-data: change all four together.

@@ -121,3 +121,33 @@ def test_the_stage_checks_before_its_first_write():
     check = code.index("if (!no_publish) xw_check_publish(xwalk, y)")
     for write in ("saveRDS(", "write_parquet(", "sportsdataverse_save", "xw_upsert_manifest("):
         assert check < code.index(write), write
+
+
+# Runs only the stage's manifest-upload statements, with a stand-in for the uploader.
+MANIFEST = """
+args <- commandArgs(trailingOnly = TRUE)
+blocks <- Filter(
+  function(e) grepl("upload_nba_manifest|manifest not uploaded", paste(deparse(e), collapse = " ")),
+  as.list(parse(args[1]))
+)
+stopifnot(length(blocks) > 0)
+env <- new.env()
+env$source <- function(...) NULL
+env$upload_nba_manifest <- function(...) cat("UPLOADED")
+env$manifest_path <- "unused.csv"
+env$no_publish <- args[2] == "TRUE"
+env$failed <- if (args[3] == "none") integer() else as.integer(args[3])
+for (b in blocks) eval(b, env)
+"""
+
+
+@needs_r
+@pytest.mark.parametrize(
+    ("no_publish", "failed", "uploads"),
+    [("FALSE", "none", True), ("FALSE", "2027", False), ("TRUE", "none", False)],
+)
+def test_a_refused_season_leaves_the_published_manifest(no_publish, failed, uploads):
+    done = _rscript(MANIFEST, STAGE, no_publish, failed)
+    assert done.returncode == 0, done.stderr
+    assert ("UPLOADED" in done.stdout) is uploads
+    assert ("manifest not uploaded" in done.stderr) is (failed != "none")
