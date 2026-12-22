@@ -1,0 +1,40 @@
+From https://github.com/sportsdataverse/hoopR-nba-data
+ * [new branch]        claude/project-thread-3y9az3 -> origin/claude/project-thread-3y9az3
+ * [new branch]        claude/project-thread-ci43v2 -> origin/claude/project-thread-ci43v2
+ * [new branch]        claude/publish-guard-cleanup-1797920573 -> origin/claude/publish-guard-cleanup-1797920573
+ * [new branch]        claude/rosters-moved-on-1791 -> origin/claude/rosters-moved-on-1791
+ * [new branch]        claude/season-rosters-179791198428698 -> origin/claude/season-rosters-179791198428698
+ * [new branch]        feat/order-republish-5c82945c -> origin/feat/order-republish-5c82945c
+ * [new branch]        feat/pbp-event-order-default-on -> origin/feat/pbp-event-order-default-on
+ * [new branch]        feat/r-crosswalk-archive-port -> origin/feat/r-crosswalk-archive-port
+ * [new branch]        feat/r-player-crosswalk-publish-guard -> origin/feat/r-player-crosswalk-publish-guard
+ * [new branch]        feat/second-chance-columns -> origin/feat/second-chance-columns
+ * [new branch]        fix/crosswalk-carry-fox-ids -> origin/fix/crosswalk-carry-fox-ids
+ * [new branch]        fix/game-spread-signed -> origin/fix/game-spread-signed
+ * [new branch]        fix/player-crosswalk-match-rate-v2 -> origin/fix/player-crosswalk-match-rate-v2
+ * [new branch]        fix/schedule-freshness-gate -> origin/fix/schedule-freshness-gate
+::group::nba_data_build team_box 2002
+2026-12-22 08:31:48 [INFO] nba_data_build: team_box 2002: per-game build starting -- 1261 games (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-22 08:32:08 [INFO] nba_data_build: team_box 2002: 250/1261 games collected
+2026-12-22 08:32:08 [INFO] nba_data_build: team_box 2002: 500/1261 games collected
+2026-12-22 08:32:08 [INFO] nba_data_build: team_box 2002: 750/1261 games collected
+2026-12-22 08:32:08 [INFO] nba_data_build: team_box 2002: 1000/1261 games collected
+2026-12-22 08:32:08 [INFO] nba_data_build: team_box 2002: 1250/1261 games collected
+2026-12-22 08:32:08 [WARNING] nba_data_build: team_box 2002: 1 game(s) reshaped to no rows and are left out of the season: 220210031
+2026-12-22 08:32:08 [WARNING] nba_data_build: team_box: 732 game(s) not in the built pbp; their second-chance columns are null
+2026-12-22 08:32:11 [INFO] nba_data_build: wrote ../nba/team_box/parquet/team_box_2002.parquet (159.2KB) + team_box_2002.rds (180.9KB), 2520 rows x 86 cols; manifest n/a (not manifested)
+2026-12-22 08:32:14 [INFO] nba_data_build: team_box 2002: publish guard ok
+2026-12-22 08:32:14 [INFO] nba_data_build: uploading team_box_2002.rds (180.9KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:32:17 [INFO] nba_data_build: uploaded team_box_2002.rds -> espn_nba_team_boxscores (asset 1/3)
+2026-12-22 08:32:17 [INFO] nba_data_build: uploading team_box_2002.csv (1.2MB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:32:19 [INFO] nba_data_build: uploaded team_box_2002.csv -> espn_nba_team_boxscores (asset 2/3)
+2026-12-22 08:32:19 [INFO] nba_data_build: uploading team_box_2002.parquet (159.2KB) -> sportsdataverse/sportsdataverse-data:espn_nba_team_boxscores
+2026-12-22 08:32:21 [INFO] nba_data_build: uploaded team_box_2002.parquet -> espn_nba_team_boxscores (asset 3/3)
+2026-12-22 08:32:29 [INFO] nba_data_build: stamped espn_nba_team_boxscores with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-22 08:32:29 [INFO] nba_data_build: team_box 2002: done -- 2520 rows from 1260/1261 games in 41.0s
+2026-12-22 08:32:29 [INFO] nba_data_build: team_box 2002: season complete -- 2520 rows
+2026-12-22 08:32:29 [INFO] nba_data_build: espn_nba_team_boxscores: release seasons are contiguous and every parquet season has its .rds
+::endgroup::
+season 2002 EXIT=0
+push rejected (attempt 1); syncing with origin
+pushed: NBA Data Updated (Start: 2002 End: 2002) (attempt 2)
