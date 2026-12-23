@@ -153,3 +153,4 @@ season,row_count,generated_at_utc,source_endpoint
 2009,60,2026-12-23 05:35:31 UTC,https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/draft/json/2009.json
 2010,60,2026-12-23 05:35:52 UTC,https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/draft/json/2010.json
 2011,60,2026-12-23 05:36:11 UTC,https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/draft/json/2011.json
+2012,60,2026-12-23 05:36:30 UTC,https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/draft/json/2012.json
