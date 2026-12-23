@@ -37,7 +37,6 @@ _SEASON_BUILD_ORDER = [
     "team_season_stats",
     "player_season_stats",
     "standings",
-    "draft",
     "game_rosters",
     "rosters",  # 2025 is built from game_rosters, player_core and player_box
     "officials",

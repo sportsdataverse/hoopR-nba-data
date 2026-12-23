@@ -33,7 +33,9 @@ dev = [
 # order needs a re-diff before it publishes.
 # Moved to bb8ad6f0 (2026-12-22) for the percentiles build (#1775) and the team box corrections
 # (#1786); the diff of every module these builds import was read, and the pbp order code is unchanged.
-sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "bb8ad6f0b06bd86725abb4c179c2a3ccc0974ea2" }
+# Moved to c856262c (2026-12-22) for the draft fix (#1847: prospects joined by ESPN id, a capture of
+# another year's draft refused). 40 games of 2027 and 12 of 2015 built the same files on both commits.
+sportsdataverse = { git = "https://github.com/sportsdataverse/sportsdataverse-py", rev = "c856262c237a3e0e0e888fa181c21dcd924f000f" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
