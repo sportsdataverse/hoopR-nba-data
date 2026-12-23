@@ -1,18 +1,21 @@
 From https://github.com/sportsdataverse/hoopR-nba-data
  * branch            main       -> FETCH_HEAD
-::group::nba_data_build percentiles 2011
-2026-12-22 08:53:11 [INFO] nba_data_build: percentiles 2011: season-level build starting (raw=None via disk)
-2026-12-22 08:53:11 [INFO] nba_data_build: wrote ../nba/percentiles/parquet/percentiles_2011.parquet (21.4KB) + percentiles_2011.rds (11.0KB), 99 rows x 27 cols; manifest n/a (not manifested)
-2026-12-22 08:53:12 [INFO] nba_data_build: percentiles 2011: publish guard ok
-2026-12-22 08:53:12 [INFO] nba_data_build: uploading percentiles_2011.rds (11.0KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
-2026-12-22 08:53:13 [INFO] nba_data_build: uploaded percentiles_2011.rds -> espn_nba_percentiles (asset 1/3)
-2026-12-22 08:53:13 [INFO] nba_data_build: uploading percentiles_2011.csv (34.5KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
-2026-12-22 08:53:14 [INFO] nba_data_build: uploaded percentiles_2011.csv -> espn_nba_percentiles (asset 2/3)
-2026-12-22 08:53:14 [INFO] nba_data_build: uploading percentiles_2011.parquet (21.4KB) -> sportsdataverse/sportsdataverse-data:espn_nba_percentiles
-2026-12-22 08:53:15 [INFO] nba_data_build: uploaded percentiles_2011.parquet -> espn_nba_percentiles (asset 3/3)
-2026-12-22 08:53:22 [INFO] nba_data_build: stamped espn_nba_percentiles with timestamp.txt, timestamp.json, package_function.txt, package_function.json
-2026-12-22 08:53:22 [INFO] nba_data_build: percentiles 2011: done -- 99 rows in 10.8s
-2026-12-22 08:53:22 [INFO] nba_data_build: percentiles 2011: season complete -- 99 rows
+::group::nba_data_build draft 2011
+2026-12-23 05:36:10 [INFO] nba_data_build: draft 2011: season-level build starting (raw=https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main via http)
+2026-12-23 05:36:11 [INFO] nba_data_build: wrote ../nba/draft/parquet/draft_2011.parquet (21.0KB) + draft_2011.rds (6.7KB) + draft_2011.csv (18.8KB), 60 rows x 35 cols; manifest nba_draft_in_data_repo.csv appended
+2026-12-23 05:36:11 [INFO] nba_data_build: draft 2011: publish guard ok
+2026-12-23 05:36:11 [INFO] nba_data_build: uploading draft_2011.rds (6.7KB) -> sportsdataverse/sportsdataverse-data:espn_nba_draft
+2026-12-23 05:36:13 [INFO] nba_data_build: uploaded draft_2011.rds -> espn_nba_draft (asset 1/4)
+2026-12-23 05:36:13 [INFO] nba_data_build: uploading draft_2011.csv (18.8KB) -> sportsdataverse/sportsdataverse-data:espn_nba_draft
+2026-12-23 05:36:15 [INFO] nba_data_build: uploaded draft_2011.csv -> espn_nba_draft (asset 2/4)
+2026-12-23 05:36:15 [INFO] nba_data_build: uploading nba_draft_in_data_repo.csv (1.6KB) -> sportsdataverse/sportsdataverse-data:espn_nba_draft
+2026-12-23 05:36:17 [INFO] nba_data_build: uploaded nba_draft_in_data_repo.csv -> espn_nba_draft (asset 3/4)
+2026-12-23 05:36:17 [INFO] nba_data_build: uploading draft_2011.parquet (21.0KB) -> sportsdataverse/sportsdataverse-data:espn_nba_draft
+2026-12-23 05:36:18 [INFO] nba_data_build: uploaded draft_2011.parquet -> espn_nba_draft (asset 4/4)
+2026-12-23 05:36:24 [INFO] nba_data_build: stamped espn_nba_draft with timestamp.txt, timestamp.json, package_function.txt, package_function.json
+2026-12-23 05:36:24 [INFO] nba_data_build: draft 2011: done -- 60 rows in 14.1s
+2026-12-23 05:36:24 [INFO] nba_data_build: draft 2011: season complete -- 60 rows
+2026-12-23 05:36:25 [INFO] nba_data_build: espn_nba_draft: release seasons are contiguous and every parquet season has its .rds
 ::endgroup::
 season 2011 EXIT=0
 pushed: NBA Data Updated (Start: 2011 End: 2011) (attempt 1)
