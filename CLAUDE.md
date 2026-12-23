@@ -73,6 +73,7 @@ bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026          # python (defa
 bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 -l R     # R rollback
 bash scripts/daily_nba_data_processor.sh -s 1994 -e 2026 -l derived   # build + PUBLISH only percentiles
 bash scripts/daily_nba_data_processor.sh -s 2002 -e 2012 -l team_box  # rebuild + PUBLISH only the team boxes
+bash scripts/daily_nba_data_processor.sh -s 2003 -e 2026 -l draft     # rebuild + PUBLISH only the drafts
 
 # Range of seasons
 bash scripts/daily_nba_data_processor.sh -s 2024 -e 2026
@@ -125,7 +126,7 @@ ops/init/
   0000_create_hoopR_releases_init.R   # One-time bootstrap of release tags on sportsdataverse-data
   0001_push_existing_release_data.R   # One-time backfill of historical seasons into releases
 scripts/
-  daily_nba_data_processor.sh         # CI entry point; loops seasons (-l python|R|team_box|derived), commits + pushes
+  daily_nba_data_processor.sh         # CI entry point; loops seasons (-l python|R|team_box|draft|derived), commits + pushes
   daily_nba_python_processor.sh       # deprecated shim -> daily_nba_data_processor.sh -l python
   daily_nba_R_processor.sh            # deprecated shim -> daily_nba_data_processor.sh -l R
 nba/                                   # Committed compiled output (one folder per dataset)

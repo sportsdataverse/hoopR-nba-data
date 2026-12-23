@@ -47,7 +47,7 @@ and is not installed as a library by users.
 
 - Branch from `main`; `main` is the default and release branch.
 - CI entry point:
-  `scripts/daily_nba_data_processor.sh -s <START> -e <END> [-l python|R|team_box|derived]`
+  `scripts/daily_nba_data_processor.sh -s <START> -e <END> [-l python|R|team_box|draft|derived]`
   (python is the default; `-l R` is the retained rollback path; the last two
   build and publish only the team boxes / only percentiles).
   `scripts/daily_nba_python_processor.sh` and

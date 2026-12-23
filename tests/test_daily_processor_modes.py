@@ -1,4 +1,4 @@
-"""``-l derived`` and ``-l team_box`` of ``scripts/daily_nba_data_processor.sh``, and the daily percentiles step.
+"""``-l derived``, ``-l team_box`` and ``-l draft`` of ``scripts/daily_nba_data_processor.sh``, and the daily percentiles step.
 
 Runs the processor's own code (cut out of the script) under bash with ``uv`` stubbed. Nothing here
 touches the network or the real data tree.
@@ -100,12 +100,13 @@ def _run(
     }
 
 
-def test_the_team_box_mode_builds_only_team_box(tmp_path):
+@pytest.mark.parametrize("mode", ["team_box", "draft"])
+def test_a_one_dataset_mode_builds_only_that_dataset(tmp_path, mode):
     # the repo variable is on: it still leaves percentiles alone
-    r = _run(tmp_path, "team_box", publish="1", i=2008)
-    assert r["built"] == ["team_box"] and r["crosswalks"] == 0 and r["rc"] == 0
+    r = _run(tmp_path, mode, publish="1", i=2008)
+    assert r["built"] == [mode] and r["crosswalks"] == 0 and r["rc"] == 0
     assert "--publish" in r["calls"][0]
-    assert _run(tmp_path, "team_box", fail="team_box")["rc"] == 1
+    assert _run(tmp_path, mode, fail=mode)["rc"] == 1
 
 
 def test_the_derived_mode_builds_only_percentiles(tmp_path):
@@ -166,8 +167,11 @@ def test_an_unknown_mode_is_refused(tmp_path):
     assert proc.returncode == 2 and "unknown -l 'teambox'" in proc.stderr
 
 
-def test_the_workflow_offers_both_modes():
+def test_the_workflow_offers_every_partial_mode():
     yml = (SH.parents[1] / ".github/workflows/daily_nba.yml").read_text(encoding="utf-8")
-    assert "options: [all, team_box, derived]" in yml
+    assert "options: [all, team_box, draft, derived]" in yml
+    # an option missing from this test falls through to the whole build
+    for mode in ("team_box", "draft", "derived"):
+        assert f'[ "$ONLY" = "{mode}" ]' in yml
     assert '-l "$ONLY"' in yml and "ONLY: ${{ inputs.only }}" in yml
     assert "SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}" in yml
