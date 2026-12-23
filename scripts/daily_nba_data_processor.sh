@@ -10,10 +10,11 @@
 # `.rds` is written natively by io.write_dataset in the same pass as the
 # parquet, so there is no separate serialize step.
 #
-# Usage: bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 [-l python|R|team_box|derived]
+# Usage: bash scripts/daily_nba_data_processor.sh -s 2026 -e 2026 [-l python|R|team_box|draft|derived]
 #
-# Two partial modes for past seasons. Both publish, and both leave every other dataset alone:
+# Three partial modes for past seasons. All publish, and all leave every other dataset alone:
 #   -l team_box  rebuilds team_box from the raw repo, with the pbp in the committed tree
+#   -l draft     rebuilds draft from the raw repo
 #   -l derived   builds percentiles from the committed tree
 set -uo pipefail
 
@@ -29,22 +30,22 @@ while getopts s:e:l: flag; do
     s) START_YEAR=${OPTARG};;
     e) END_YEAR=${OPTARG};;
     l) LANG_MODE=${OPTARG};;
-    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|team_box|derived]" >&2; exit 2;;
+    *) echo "usage: $0 -s <start> [-e <end>] [-l python|R|team_box|draft|derived]" >&2; exit 2;;
   esac
 done
 START_YEAR=${START_YEAR:-}
 END_YEAR=${END_YEAR:-$START_YEAR}
 LANG_MODE=${LANG_MODE:-python}
 if [ -z "$START_YEAR" ]; then
-  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|team_box|derived]" >&2
+  echo "usage: $0 -s <start_year> [-e <end_year>] [-l python|R|team_box|draft|derived]" >&2
   exit 1
 fi
 case "$LANG_MODE" in
   python|R) ;;
-  team_box) SDV_PUBLISH_DERIVED=0;;
+  team_box|draft) SDV_PUBLISH_DERIVED=0;;
   # Somebody asked for these by name, so they build whatever SDV_PUBLISH_DERIVED says.
   derived) SDV_PUBLISH_DERIVED=1;;
-  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R, team_box or derived)" >&2; exit 2;;
+  *) echo "::error ::unknown -l '$LANG_MODE' (expected python, R, team_box, draft or derived)" >&2; exit 2;;
 esac
 
 # CI has no local hoopR-nba-raw checkout -- read raw over HTTP (the reason the
@@ -138,9 +139,9 @@ declare -A DERIVED_FIRST_SEASON=(
     [percentiles]=1994
 )
 
-# The partial modes build no crosswalk, and -l team_box only its one dataset.
+# The partial modes build no crosswalk, and -l team_box and -l draft only the one dataset they name.
 case "$LANG_MODE" in
-  team_box) PY_DATASETS=(team_box); PY_CROSSWALKS=();;
+  team_box|draft) PY_DATASETS=("$LANG_MODE"); PY_CROSSWALKS=();;
   derived) PY_DATASETS=(); PY_CROSSWALKS=();;
 esac
 
