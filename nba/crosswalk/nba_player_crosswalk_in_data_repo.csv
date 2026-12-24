@@ -24,4 +24,4 @@ season,row_count,generated_at_utc,source_endpoint
 2024,680,2026-12-13 15:19:30 UTC,hoopR::nba_player_crosswalk()
 2025,672,2026-12-13 15:19:39 UTC,hoopR::nba_player_crosswalk()
 2026,673,2026-12-13 15:19:49 UTC,hoopR::nba_player_crosswalk()
-2027,537,2026-12-24 16:32:22 UTC,hoopR::nba_player_crosswalk()
+2027,537,2026-12-24 18:03:44 UTC,hoopR::nba_player_crosswalk()
