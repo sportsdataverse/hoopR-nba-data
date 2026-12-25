@@ -5,7 +5,7 @@ in it, and when it last ran.** A straight port of
 ``hoopR-mbb-data/python/mbb_data_build/docs.py``, with the same limits:
 
 * This package has no ``models.py`` (pydantic schema declarations), and
-  ``column_descriptions.yaml`` covers only ``percentiles`` so far -- the rest is
+  ``column_descriptions.yaml`` covers only ``percentiles`` and a few pbp columns; the rest is
   its own deferred phase, not something to fabricate here. Column tables are
   therefore derived from a REAL committed parquet found under
   ``nba/**/parquet/`` rather than a hand-declared schema, and a description
@@ -285,7 +285,7 @@ def release_status(tag: str, *, live: bool) -> dict[str, str]:
 def column_table(dataset: str) -> str:
     """The ``col_name | type | description`` table for one dataset.
 
-    ``column_descriptions.yaml`` holds texts for ``percentiles`` only (spec
+    ``column_descriptions.yaml`` holds texts for ``percentiles`` and a few pbp columns (spec
     D39/D40 authoring of the rest is separate follow-up work); an empty cell
     here is the honest state, not a placeholder bug.
     """

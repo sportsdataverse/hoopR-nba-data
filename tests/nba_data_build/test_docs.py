@@ -87,7 +87,7 @@ def test_join_keys_follow_the_schema(monkeypatch):
 
 
 def test_every_derived_column_has_a_description():
-    """percentiles is documented in full; no other dataset has texts yet."""
+    """percentiles is documented in full; of the others only pbp has any texts."""
     for dataset in docs.LOADERS_PENDING:
         rows = [line for line in docs.column_table(dataset).splitlines() if line.startswith("| `")]
         assert len(rows) == len(docs._contract_schema(dataset)) > 0
