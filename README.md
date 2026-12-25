@@ -119,8 +119,10 @@ Each release holds one file per season, as `parquet`, `csv` and `rds`. A season 
 | [`espn_nba_standings`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_standings) | Season standings | 2002 to current | `load_nba_standings()` | `load_nba_standings()` |
 | [`espn_nba_shots`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_shots) | Every shot, with its location | 2002 to current | `load_nba_shots()` | `load_nba_shots()` |
 | [`espn_nba_draft`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_draft) | Draft picks | 2003 to current | `load_nba_draft()` | `load_nba_draft()` |
-| [`espn_nba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_percentiles) | Where each player's and team's numbers rank in the league | 1994 to current | `load_nba_percentiles()` | `load_nba_percentiles()` |
+| [`espn_nba_percentiles`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_nba_percentiles) | The 1st to 99th percentile of team-game rates in each season, for example turnover rate | 1994 to current | `load_nba_percentiles()` | `load_nba_percentiles()` |
 | [`nba_crosswalk`](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_crosswalk) | Links between ESPN, NBA Stats and Fox Sports ids for teams, games and players | 2002 to current | `load_nba_team_crosswalk()`, `load_nba_schedule_crosswalk()`, `load_nba_player_crosswalk()` | `load_nba_player_crosswalk()`, `load_nba_schedule_crosswalk()`, `load_nba_team_crosswalk()` |
+
+Some loaders are in the GitHub versions of the packages and reach CRAN and PyPI with the next releases.
 
 ### **Dataset inventory**
 
@@ -173,12 +175,14 @@ pbp = load_nba_pbp(seasons=[2027])
 
 | Command | What it does |
 |---|---|
-| `bash scripts/daily_nba_data_processor.sh -s 2027 -e 2027` | Builds every daily dataset for the season range, **publishes the releases** and commits the files |
+| `SDV_PUBLISH_DERIVED=1 bash scripts/daily_nba_data_processor.sh -s 2027 -e 2027` | Builds every daily dataset for the season range, **publishes the releases** and commits the files |
 | `bash scripts/daily_nba_data_processor.sh -s 2027 -e 2027 -l draft` | Builds and publishes only the draft. `team_box` and `derived` work the same way |
-| `uv run python -m nba_data_build --dataset pbp -s 2027 -e 2027` | Builds one dataset locally. It uploads only with `--publish`; `--dry-run` prints what would be uploaded |
+| `uv run python -m nba_data_build --dataset pbp -s 2027 -e 2027 --base ../nba --raw-root <raw>` (from `python/`) | Builds one dataset locally. It uploads only with `--publish`; `--dry-run` prints what would be uploaded |
 | `bash scripts/cron_crosswalks.sh -s 2027 -n` | Dry run of the crosswalk build. Without `-n` it publishes |
 
-- **Reprocess or recreate:** the processor always rebuilds a season from the stored JSON in `hoopR-nba-raw`. It never calls ESPN. To fetch a game again, run the scraper there.
+- **`<raw>`** is a checkout of `hoopR-nba-raw` or `https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main`.
+- **Without `SDV_PUBLISH_DERIVED=1`** the processor skips the percentiles. The scheduled run sets it.
+- **Reprocess or recreate:** the processor rebuilds a season from the stored JSON in `hoopR-nba-raw`. To fetch a game again, run the scraper there. Only the crosswalks read live sites (ESPN, NBA Stats and Fox Sports).
 - **Python builds the data.** `-l R` runs the older R stages as a fallback.
 - **A publish is refused when a rebuilt file lost data**, for example rows, columns or finished games. If the loss is intended, set `SDV_SKIP_PUBLISH_GUARD=1`.
 
@@ -338,12 +342,12 @@ Every numbered pipeline stage in `python/` (auto-listed; run subsets with the `s
   uv sync --frozen --dev
   uv run --no-sync pytest -q -m "not archive"
   uv run --no-sync ruff check python tests
-  for f in scripts/*.sh; do bash -n "$f"; done
+  (for f in scripts/*.sh; do bash -n "$f" || exit 1; done)
   ```
 
 - **Secrets (names only):** `SDV_GH_TOKEN` uploads to `sportsdataverse-data`; the built-in `GITHUB_TOKEN` commits to this repository.
 - **The dataset inventory above is generated** by `python -m nba_data_build.docs`. Don't edit it by hand.
-- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the commit and pull request rules; run the checks above instead of its R package steps.
 
 ## **The SportsDataverse**
 
