@@ -207,3 +207,4 @@ season,row_count,generated_at_utc,source_endpoint
 2027,101334,2026-12-25 14:33:00 UTC,derived from espn_nba pbp
 2027,102450,2026-12-26 12:27:58 UTC,derived from espn_nba pbp
 2027,102450,2026-12-26 12:35:51 UTC,derived from espn_nba pbp
+2027,102450,2026-12-26 14:00:22 UTC,derived from espn_nba pbp
