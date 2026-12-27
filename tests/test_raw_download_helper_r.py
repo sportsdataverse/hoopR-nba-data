@@ -3,7 +3,7 @@
 ``R/raw_download_helper.R`` is the only way an ``espn_*_creation.R`` stage reads the raw
 repo. These tests run it with Rscript against a local HTTP server that answers with the
 failures GitHub's raw host has shown (429, 503, a body cut short) and check that no stage
-goes around it. Same file in hoopR-mbb-data and hoopR-nba-data, like the helper.
+goes around it. Same file in the four basketball data repos, like the helper.
 """
 
 from __future__ import annotations
@@ -24,6 +24,12 @@ STAGES = sorted((REPO / "R").glob("espn_*_creation.R"))
 GAME = b'{"plays": [1, 2]}'
 
 
+def _listing(key: str, files: int) -> bytes:
+    """GitHub's answer for a folder of ``files`` files, one of them not an id."""
+    names = ["README.md", *(f"{i}.json" for i in range(1, files))]
+    return json.dumps([{key: name} for name in names]).encode()
+
+
 class _Raw(BaseHTTPRequestHandler):
     """``/<name>`` answers with the steps of ``PLAN[name]`` in turn, the last one for ever."""
 
@@ -37,6 +43,23 @@ class _Raw(BaseHTTPRequestHandler):
         "cut.json": ["cut"],
         "refused.json": ["403"],
         "not_json.json": ["not json"],
+        "contents": ["contents"],
+        "contents_full": ["contents_full"],
+        "tree": ["tree"],
+        "tree_cut": ["tree_cut"],
+        "list_broken": ["not json"],
+        "list_plain": ["plain"],
+        "list_down": ["503"],
+    }
+    BODY = {
+        "200": GAME,
+        "cut": GAME,
+        "not json": b"<html>",
+        "plain": b'["1.json"]',
+        "contents": _listing("name", 2),
+        "contents_full": _listing("name", 1000),
+        "tree": b'{"tree": %s, "truncated": false}' % _listing("path", 1001),
+        "tree_cut": b'{"tree": %s, "truncated": true}' % _listing("path", 2),
     }
     seen: dict[str, int] = {}
 
@@ -45,7 +68,7 @@ class _Raw(BaseHTTPRequestHandler):
         count = self.seen[name] = self.seen.get(name, 0) + 1
         plan = self.PLAN.get(name, ["404"])
         step = plan[min(count, len(plan)) - 1]
-        body = {"200": GAME, "cut": GAME, "not json": b"<html>"}.get(step, b"no")
+        body = self.BODY.get(step, b"no")
         self.send_response(int(step) if step.isdigit() else 200)
         self.send_header("Content-Length", str(len(body) + (50 if step == "cut" else 0)))
         self.end_headers()
@@ -95,6 +118,11 @@ season <- function(ids) {
 }
 out$workers_lost <- season(rep("refused.json", 12))
 out$workers_next <- season(rep("down_twice.json", 4))
+folders <- c("contents", "contents_full", "tree", "tree_cut", "list_broken", "list_plain", "list_down", "list_absent")
+out$folder <- lapply(stats::setNames(nm = folders), function(name) {
+  tryCatch(I(raw_folder_ids(paste0(args[[2]], "/", name))), raw_download_error = conditionMessage)
+})
+out$schedule <- tryCatch(raw_schedule(paste0(args[[2]], "/list_down")), raw_download_error = conditionMessage)
 tryCatch(raw_stop("x"), error = function(e) raw_note_season(2027, e))
 out$season <- tryCatch(raw_stop_if_failed("draft"), error = conditionMessage)
 writeLines(jsonlite::toJSON(out, auto_unbox = TRUE), args[[3]])
@@ -190,6 +218,24 @@ def test_workers_that_gave_up_read_again_for_the_next_season(result):
         r"all ids: (refused\.json ?)+\(and \d+ not tried\)", result["workers_lost"]["said"]
     )
     assert len(result["workers_next"]["rows"]) == 4
+
+
+def test_a_folder_listing_is_whole_or_an_error_that_names_the_folder(result):
+    folder = result["folder"]
+    assert folder["contents"] == [1]
+    assert folder["tree"] == list(range(1, 1001))
+    assert folder["list_absent"] == []
+    # GitHub ends a contents listing at 1,000 files without saying so
+    for name in ("contents_full", "tree_cut"):
+        assert re.fullmatch(
+            rf"GitHub cut the folder listing short at http://\S+/{name}", folder[name]
+        )
+    for name in ("list_broken", "list_plain"):
+        assert folder[name].startswith("unexpected folder listing at http")
+    for said in (folder["list_down"], result["schedule"]):
+        assert re.fullmatch(
+            r"could not download http://\S+/list_down: HTTP 503 after 5 attempts", said
+        )
 
 
 def test_a_failed_season_ends_the_script_with_an_error(result):

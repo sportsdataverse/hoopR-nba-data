@@ -7,8 +7,9 @@
 # such a game without a word (9 of 2,757 men's games in one run).
 #
 # The retry rules are those of the Python build (http_get in
-# python/*_data_build/ingest.py). The file is the same in hoopR-mbb-data and
-# hoopR-nba-data: change both together (tests/test_raw_download_helper_r.py).
+# python/*_data_build/ingest.py). The file is the same in hoopR-mbb-data,
+# hoopR-nba-data, wehoop-wbb-data and wehoop-wnba-data: change all four together
+# (tests/test_raw_download_helper_r.py).
 #
 # Use it as
 #   reads <- furrr::future_map(ids, function(x) raw_read(x, url_of(x), parse))
@@ -238,9 +239,16 @@ raw_bind <- function(reads, what, absent = c("report", "count", "fail")) {
   dplyr::bind_rows(raw_collect(reads, what, absent))
 }
 
+# raw_fetch() for a file that is read by itself, so the error has to name it.
+raw_fetch_one <- function(url) {
+  tryCatch(raw_fetch(url), raw_download_error = function(e) {
+    raw_stop(paste0("could not download ", url, ": ", conditionMessage(e)))
+  })
+}
+
 # A season's schedule (.rds). It lists the games, so an absent one is a failure.
 raw_schedule <- function(url) {
-  path <- raw_fetch(url)
+  path <- raw_fetch_one(url)
   if (is.null(path)) {
     raw_stop(paste("no schedule at", url))
   }
@@ -251,18 +259,25 @@ raw_schedule <- function(url) {
   sched
 }
 
-# The numeric file names under a GitHub contents-API folder; none when the
-# folder does not exist.
+# The numeric file names in a folder of the raw repo; none when the folder does
+# not exist. `api_url` is a GitHub contents (.../contents/<folder>) or git trees
+# (.../git/trees/main:<folder>) address. A contents listing silently ends at
+# 1,000 files, so one that long is an error: use the trees address there.
 raw_folder_ids <- function(api_url) {
-  path <- raw_fetch(api_url)
+  path <- raw_fetch_one(api_url)
   if (is.null(path)) {
     return(integer())
   }
-  listing <- jsonlite::fromJSON(path, simplifyDataFrame = TRUE)
-  if (!is.data.frame(listing) || !"name" %in% colnames(listing)) {
+  listing <- tryCatch(jsonlite::fromJSON(path, simplifyDataFrame = TRUE), error = function(e) NULL)
+  is_tree <- is.list(listing) && is.data.frame(listing[["tree"]])
+  names <- if (is_tree) listing$tree$path else if (is.data.frame(listing)) listing$name
+  if (is.null(names)) {
     raw_stop(paste("unexpected folder listing at", api_url))
   }
-  ids <- sub("\\.json$", "", listing$name)
+  if (if (is_tree) isTRUE(listing$truncated) else length(names) >= 1000L) {
+    raw_stop(paste("GitHub cut the folder listing short at", api_url))
+  }
+  ids <- sub("\\.json$", "", names)
   as.integer(ids[grepl("^[0-9]+$", ids)])
 }
 

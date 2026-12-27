@@ -3,7 +3,7 @@
 01, 02 and 03 hand the season's schedule on through the working tree, each adding its flag (``PBP``,
 ``team_box``, ``player_box``), and 03 publishes it. The test takes ``run_r`` out of the script and runs it in
 a throw-away git repo with a fake ``Rscript`` that rewrites the schedule and fails the stage it is told to.
-Same file in hoopR-mbb-data and hoopR-nba-data.
+Same file in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and wehoop-wnba-data.
 """
 
 from __future__ import annotations
@@ -35,6 +35,11 @@ fi
 [ "$stage" != "$FAILS" ]
 """
 
+BROKEN = {
+    "cp": 'cp() { case "$*" in *.parquet) : > "${@: -1}"; return 1 ;; esac; command cp "$@"; }\n',
+    "mktemp": "mktemp() { return 1; }\n",
+}
+
 
 def _function(name):
     m = re.search(
@@ -46,12 +51,24 @@ def _function(name):
     return m.group(0)
 
 
-def _run(tmp_path, fails, *, before_write=True):
+def _keep_block():
+    """The lines that copy the schedule aside before the first stage."""
+    m = re.search(
+        r'^([ \t]*)if \[ "\$LANG_MODE" = "R" \]; then\n[^\n]*SCHEDULE_KEPT=.*?^\1fi\n',
+        SCRIPT.read_text(encoding="utf-8"),
+        flags=re.S | re.M,
+    )
+    assert m, f"no schedule copy in {SCRIPT.name}"
+    return m.group(0)
+
+
+def _run(tmp_path, fails, *, before_write=True, breaks=""):
     """Run the stages for 2027 and return what ran, whether the season passed and the schedule files.
 
     The failing stage stops before it writes the schedule, or after it with ``before_write=False``. The rds copy
     is ignored by git, as in the repo. 2028 stands for another season: it has an uncommitted change and an
-    untracked file that the run must leave alone.
+    untracked file that the run must leave alone. ``breaks`` names a command (cp, mktemp) that fails while the
+    schedule is copied aside; cp fails on the first of the two files and leaves it empty, as on a full disk.
     """
     folder = tmp_path / "repo" / LEAGUE / "schedules" / "parquet"
     folder.mkdir(parents=True)
@@ -72,7 +89,10 @@ def _run(tmp_path, fails, *, before_write=True):
         "i=2027; SEASON_RC=0; R_CHAIN_FAILED=0; WP_INPUT_RC=0\n"
         + _function("keep_schedule")
         + _function("put_schedule_back")
-        + 'SCHEDULE_KEPT=$(mktemp -d); keep_schedule "$i" "$SCHEDULE_KEPT"\n'
+        + (BROKEN[breaks] if breaks else "")
+        + "LANG_MODE=R\n"
+        + _keep_block()
+        + (f"unset -f {breaks}\n" if breaks else "")
         + _function("run_r")
         + "".join(f"run_r R/espn_{LEAGUE}_{s}_creation.R\n" for s in STAGES)
         + 'echo "SEASON_RC=$SEASON_RC WP_INPUT_RC=$WP_INPUT_RC"\n'
@@ -98,8 +118,8 @@ def _run(tmp_path, fails, *, before_write=True):
     schedule = files.pop(f"{LEAGUE}_schedule_2027.parquet")
     assert files == {}
     assert rds.read_text().strip() == schedule
-    # win probabilities are never built on a schedule that was put back (men's; the NBA script has no such step)
-    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "before" or LEAGUE == "nba")
+    # win probabilities are never built on a schedule that was put back (college; the pro scripts have no such step)
+    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "before" or LEAGUE in ("nba", "wnba"))
     return (tmp_path / "ran").read_text().split(), "SEASON_RC=0" in r.stdout, schedule
 
 
@@ -126,3 +146,8 @@ def test_a_failed_03_puts_the_schedule_back_unless_it_was_complete(tmp_path):
 
 def test_every_stage_runs_and_the_schedule_stays_when_none_fails(tmp_path):
     assert _run(tmp_path, "none") == (STAGES, True, "03_player_box")
+
+
+@pytest.mark.parametrize("breaks", sorted(BROKEN))
+def test_no_stage_touches_the_schedule_when_it_could_not_be_copied_aside(tmp_path, breaks):
+    assert _run(tmp_path, "none", breaks=breaks) == (["04_rosters"], False, "before")
