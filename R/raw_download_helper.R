@@ -125,6 +125,7 @@ raw_read <- function(id, url, parse) {
   given_up <- getOption("sdv.raw_failed_files", 0L)
   if (given_up >= raw_give_up_after) {
     out$status <- "failed"
+    out$not_tried <- TRUE
     out$why <- sprintf("not tried, %d downloads had already failed", given_up)
     return(out)
   }
@@ -182,6 +183,12 @@ raw_collect <- function(reads, what, absent = c("report", "count", "fail")) {
 
   # cli_alert_warning's "! " is what R/run_summary.R looks for in the log
   warn <- function(text) cli::cli_alert_warning("{Sys.time()}: {text}")
+  # A message names the first few; the log also gets every id, except files that were never tried
+  list_all <- function(rows) {
+    if (length(rows) <= raw_show) return(invisible())
+    ids <- vapply(Filter(function(r) !isTRUE(r$not_tried), rows), function(r) as.character(r$id), character(1))
+    cli::cli_verbatim(paste0("  all ids: ", paste(ids, collapse = " ")))
+  }
 
   warned <- Filter(function(r) length(r$warned) > 0, reads)
   if (length(warned) > 0) {
@@ -196,6 +203,7 @@ raw_collect <- function(reads, what, absent = c("report", "count", "fail")) {
       "%s: %d of %d files could not be parsed and are LEFT OUT: %s",
       what, length(unparsed), length(reads), named(unparsed)
     ))
+    list_all(unparsed)
   }
   missing <- reads[status == "absent"]
   if (length(missing) > 0 && absent != "fail") {
@@ -204,9 +212,11 @@ raw_collect <- function(reads, what, absent = c("report", "count", "fail")) {
       what, length(missing), length(reads),
       if (absent == "report") paste0(": ", named(missing, detail = FALSE)) else ""
     ))
+    if (absent == "report") list_all(missing)
   }
   failed <- reads[status == "failed" | (absent == "fail" & status %in% c("absent", "invalid"))]
   if (length(failed) > 0) {
+    list_all(failed)
     # Let the next season try again. The workers keep their own count of failed files and outlive a season, and
     # changing the plan ends them; the stages call plan("multisession") again before each season's reads.
     options(sdv.raw_failed_files = 0L)

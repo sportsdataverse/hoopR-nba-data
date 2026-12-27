@@ -84,7 +84,9 @@ out <- list(
   absent_fail = bind(c("ok.json", "absent.json"), "fail"),
   absent_report = bind(c("ok.json", "absent.json"), "report"),
   not_json_fail = bind(c("ok.json", "not_json.json"), "fail"),
-  not_json_report = bind(c("ok.json", "not_json.json"), "report")
+  not_json_report = bind(c("ok.json", "not_json.json"), "report"),
+  many_absent = bind(sprintf("gone_%d.json", 1:12), "report"),
+  many_fail = bind(sprintf("gone_%d.json", 1:12), "fail")
 )
 # two seasons in a row on the same kind of workers the stages use
 season <- function(ids) {
@@ -172,6 +174,13 @@ def test_a_missing_or_broken_file_stops_only_the_stages_that_need_every_game(res
     )
     assert [r["id"] for r in result[f"{kind}_report"]["rows"]] == ["ok.json"]
     assert f"{kind}.json" in result[f"{kind}_report"]["said"]
+
+
+@pytest.mark.parametrize("kind", ["many_absent", "many_fail"])
+def test_the_log_names_every_file_when_the_message_cuts_the_list(result, kind):
+    said = result[kind]["said"]
+    assert "and 2 more" in (said if kind == "many_absent" else result[kind]["rows"])
+    assert "all ids: " + " ".join(f"gone_{i}.json" for i in range(1, 13)) in said
 
 
 def test_workers_that_gave_up_read_again_for_the_next_season(result):

@@ -193,7 +193,7 @@ sdv_commit_push() {
 # A failed pbp build can leave this season's pbp files in the working tree (written before a failed
 # publish), and the commit below would push them next to boxes that were skipped for want of that pbp.
 # Put the tree back to the last commit so the repo keeps the pbp that matches the published boxes. A failed R
-# stage can likewise leave a schedule without its flags.
+# stage can likewise leave a schedule without its flags. The argument is a git pathspec.
 discard_local() {
   git restore --staged --worktree -- "$1" >/dev/null 2>&1 || true
   git clean -fdq -- "$1" >/dev/null 2>&1 || true
@@ -311,15 +311,26 @@ do
                     fi
                     ;;
             esac
+            local started
+            started=$(mktemp)
             echo "::group::$script $i"
             Rscript "$script" -s "$i" -e "$i" || {
                 rc=$?
                 echo "::warning ::$script for season $i exited with code $rc"
                 SEASON_RC=$rc
                 case "$script" in
-                    *_01_pbp*|*_02_team_box*|*_03_player_box*) R_CHAIN_FAILED=1; discard_local nba/schedules ;;
+                    *_01_pbp*|*_02_team_box*|*_03_player_box*)
+                        R_CHAIN_FAILED=1
+                        # 03 writes the season's schedule after publishing it and before the all-season files. If it
+                        # got that far the schedule is complete; otherwise put this season's back.
+                        if [[ "$script" != *_03_player_box* ]] \
+                            || [ ! "nba/schedules/parquet/nba_schedule_$i.parquet" -nt "$started" ]; then
+                            discard_local "nba/schedules/*/nba_schedule_$i.*"
+                        fi
+                        ;;
                 esac
             }
+            rm -f "$started"
             echo "::endgroup::"
         }
 

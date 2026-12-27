@@ -26,7 +26,11 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 RSCRIPT = f"""#!/usr/bin/env bash
 stage=$(basename "$1" _creation.R); stage=${{stage#espn_{LEAGUE}_}}
 echo "$stage" >> "$RAN"
-case "$stage" in 01*|02*|03*) echo "$stage" > {LEAGUE}/schedules/2027.txt; echo new > {LEAGUE}/schedules/new.txt ;; esac
+dir={LEAGUE}/schedules/parquet
+sleep 0.05
+if [ "$stage" != "$FAILS" ] || [ -z "${{BEFORE_WRITE:-}}" ]; then
+    case "$stage" in 01*|02*|03*) echo "$stage" > "$dir/{LEAGUE}_schedule_$3.parquet" ;; esac
+fi
 [ "$stage" != "$FAILS" ]
 """
 
@@ -41,16 +45,24 @@ def _function(name):
     return m.group(0)
 
 
-def _run(tmp_path, fails):
-    schedules = tmp_path / "repo" / LEAGUE / "schedules"
-    schedules.mkdir(parents=True)
-    (schedules / "2027.txt").write_text("committed\n")
+def _run(tmp_path, fails, *, before_write=True):
+    """Run the stages for 2027 and return what ran, whether the season passed and the schedule files.
+
+    The failing stage stops before it writes the schedule, or after it with ``before_write=False``. 2028 stands
+    for another season: it has an uncommitted change and an untracked file that the run must leave alone.
+    """
+    folder = tmp_path / "repo" / LEAGUE / "schedules" / "parquet"
+    folder.mkdir(parents=True)
+    for year in (2027, 2028):
+        (folder / f"{LEAGUE}_schedule_{year}.parquet").write_text("committed\n")
     rscript = tmp_path / "bin" / "Rscript"
     rscript.parent.mkdir()
     rscript.write_text(RSCRIPT, encoding="utf-8", newline="\n")
     rscript.chmod(0o755)
     driver = (
         "set -u\ngit init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm base\n"
+        f"echo edited > {LEAGUE}/schedules/parquet/{LEAGUE}_schedule_2028.parquet\n"
+        f"echo mine > {LEAGUE}/schedules/parquet/notes.txt\n"
         "i=2027; SEASON_RC=0; R_CHAIN_FAILED=0; WP_INPUT_RC=0\n"
         + _function("discard_local")
         + _function("run_r")
@@ -60,6 +72,7 @@ def _run(tmp_path, fails):
     env = os.environ | {
         "RAN": str(tmp_path / "ran"),
         "FAILS": fails,
+        "BEFORE_WRITE": "1" if before_write else "",
         "PATH": f"{rscript.parent}{os.pathsep}{os.environ['PATH']}",
     }
     r = subprocess.run(
@@ -71,25 +84,36 @@ def _run(tmp_path, fails):
         timeout=60,
     )
     assert r.returncode == 0, r.stdout + r.stderr
+    files = {p.name: p.read_text().strip() for p in folder.iterdir()}
+    assert files.pop(f"{LEAGUE}_schedule_2028.parquet") == "edited"
+    assert files.pop("notes.txt") == "mine"
+    schedule = files.pop(f"{LEAGUE}_schedule_2027.parquet")
+    assert files == {}
     # win probabilities are never built on a schedule that was put back (men's; the NBA script has no such step)
-    assert ("WP_INPUT_RC=0" in r.stdout) == (fails == "none" or LEAGUE == "nba")
-    files = {p.name: p.read_text().strip() for p in schedules.iterdir()}
-    return (tmp_path / "ran").read_text().split(), "SEASON_RC=0" in r.stdout, files
+    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "committed" or LEAGUE == "nba")
+    return (tmp_path / "ran").read_text().split(), "SEASON_RC=0" in r.stdout, schedule
 
 
+@pytest.mark.parametrize("before_write", [True, False])
 @pytest.mark.parametrize(
     ("fails", "ran"),
     [
         ("01_pbp", ["01_pbp", "04_rosters"]),
         ("02_team_box", ["01_pbp", "02_team_box", "04_rosters"]),
-        ("03_player_box", STAGES),
     ],
 )
 def test_a_failed_stage_stops_the_ones_that_read_its_schedule_and_puts_the_schedule_back(
-    tmp_path, fails, ran
+    tmp_path, fails, ran, before_write
 ):
-    assert _run(tmp_path, fails) == (ran, False, {"2027.txt": "committed"})
+    assert _run(tmp_path, fails, before_write=before_write) == (ran, False, "committed")
+
+
+def test_a_failed_03_puts_the_schedule_back_unless_it_was_complete(tmp_path):
+    assert _run(tmp_path / "a", "03_player_box") == (STAGES, False, "committed")
+    # the season's schedule is published and written, then an all-season file fails
+    done = _run(tmp_path / "b", "03_player_box", before_write=False)
+    assert done == (STAGES, False, "03_player_box")
 
 
 def test_every_stage_runs_and_the_schedule_stays_when_none_fails(tmp_path):
-    assert _run(tmp_path, "none") == (STAGES, True, {"2027.txt": "03_player_box", "new.txt": "new"})
+    assert _run(tmp_path, "none") == (STAGES, True, "03_player_box")
