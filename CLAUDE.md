@@ -121,6 +121,9 @@ folders and compares the values. Run it before merging a change to either side's
   stage 01 first, because they read the schedule it writes).
 - **Exit 1** means the two differ, not which one is right: decide that, then fix the other. Exit 2 means the check
   could not run. `PARITY_KEEP=<folder>` keeps both files.
+- **Whole games missing on the R side:** run it again once before you look for a cause. The R stages drop a game they
+  could not fetch without saying so (`tryCatch(..., error = function(e) NULL)`), so one failed download reads as a
+  difference. The report names the games. If the same ones are missing twice, it is a real difference.
 - **An R stage publishes when it runs directly** (04 and later always; 01 to 03 with `SDV_R_UPLOAD_PBP=1`,
   which is also what makes them write).
   To look at one stage's output, copy `R/` and `ops/` to an empty folder and run it from there behind the wrapper, which

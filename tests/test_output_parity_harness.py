@@ -224,6 +224,30 @@ def test_rows_with_no_athlete_id_are_compared_apart(tmp_path, capsys):
     assert keyed.select(PLAYER_KEYS).is_unique().all()
 
 
+@needs_bash
+def test_a_game_only_one_side_has_is_named(tmp_path):
+    # the comparison only counts its rows, so the report has to say which game to look at
+    empty = tmp_path / "empty.parquet"
+    pl.read_parquet(GAME).clear().write_parquet(empty)
+    (tmp_path / "a").mkdir()
+    lost = '[{"severity": "error", "message": "26 rows only in Python"}]'
+    r, _ = _run(tmp_path / "a", "player_box", r_rows=empty, compare=lost)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "R has no rows for 1 game(s): 401810126" in r.stdout
+    assert "Python has no rows" not in r.stdout
+
+
+def test_the_games_named_are_the_ones_missing_whole():
+    mod = _ops_module("_keyed_rows")
+    df = pl.read_parquet(GAME)
+    # half a game is not a missing game, and an id read as text is still the same game
+    assert mod.missing_games(df.head(3), df.with_columns(pl.col("game_id").cast(pl.Utf8))) == []
+    many = pl.DataFrame({"game_id": range(mod.NAMED + 5)})
+    [line] = mod.missing_games(many, many.clear())
+    assert line.startswith("Python has no rows for 25 game(s): 0, 1, ")
+    assert line.endswith(", 19 and 5 more")
+
+
 def _column_finding(**locator):
     return {"severity": "warn", "message": "column sets differ", "locator": locator}
 
