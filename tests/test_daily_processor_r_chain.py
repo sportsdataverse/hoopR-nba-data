@@ -3,7 +3,7 @@
 01, 02 and 03 hand the season's schedule on through the working tree, each adding its flag (``PBP``,
 ``team_box``, ``player_box``), and 03 publishes it. The test takes ``run_r`` out of the script and runs it in
 a throw-away git repo with a fake ``Rscript`` that rewrites the schedule and fails the stage it is told to.
-Same file in hoopR-mbb-data and hoopR-nba-data.
+Same file in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and wehoop-wnba-data.
 """
 
 from __future__ import annotations
@@ -98,8 +98,8 @@ def _run(tmp_path, fails, *, before_write=True):
     schedule = files.pop(f"{LEAGUE}_schedule_2027.parquet")
     assert files == {}
     assert rds.read_text().strip() == schedule
-    # win probabilities are never built on a schedule that was put back (men's; the NBA script has no such step)
-    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "before" or LEAGUE == "nba")
+    # win probabilities are never built on a schedule that was put back (college; the pro scripts have no such step)
+    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "before" or LEAGUE in ("nba", "wnba"))
     return (tmp_path / "ran").read_text().split(), "SEASON_RC=0" in r.stdout, schedule
 
 

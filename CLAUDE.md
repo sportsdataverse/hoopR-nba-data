@@ -101,7 +101,8 @@ seasons finish, while whatever datasets succeeded are committed regardless
 (per-dataset `tryCatch` keeps partial output usable).
 
 A failed download never drops a game silently: the stages read the raw repo only through `R/raw_download_helper.R`
-(the same file in hoopR-mbb-data and hoopR-nba-data: change both), which retries a 429, a 5xx, a rate-limit 403 or a
+(the same file in hoopR-mbb-data, hoopR-nba-data, wehoop-wbb-data and wehoop-wnba-data: change all four),
+which retries a 429, a 5xx, a rate-limit 403 or a
 broken transfer like the Python build does. A file that still cannot be downloaded stops that season's dataset
 before it is built, names the ids and ends the script with an error. For 01 to 03 a listed game with no file (404),
 or one that is not JSON, does the same. A game that downloads and cannot be parsed is left out and named in the log.
