@@ -29,7 +29,9 @@ jobs:
             python
             tests
             scripts
+            ops
             R
+            nba/betting_lines/closing_lines_odds_api.parquet
             pyproject.toml
             uv.lock
           sparse-checkout-cone-mode: false
@@ -56,6 +58,6 @@ jobs:
         # scripts/ is bash-only by convention; the scrape/build entry points are
         # not otherwise exercised by CI.
         run: |
-          for f in scripts/*.sh; do
+          for f in scripts/*.sh ops/*.sh; do
             bash -n "$f" || exit 1
           done

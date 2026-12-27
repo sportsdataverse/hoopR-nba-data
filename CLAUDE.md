@@ -109,6 +109,33 @@ do. Full-frame parity-tested against the committed R oracle parquets. See
 <yr> -e <yr> [--publish|--dry-run]`) and `uv run pytest`. Any ESPN parsing change
 belongs upstream in `sportsdataverse.nba`, not here.
 
+### Comparing R and Python output (`ops/output_parity.sh`)
+
+`bash ops/output_parity.sh -d <team_box|player_box|pbp> -s <season>` builds one season with both languages in temporary
+folders and compares the values. Run it before merging a change to either side's box score or play-by-play code;
+`tests/test_r_python_parity.py` only checks that both declare the same datasets. It never publishes and isn't in CI.
+
+- **Needs:** R with hoopR and sportsdataversedata, and `SDV_PY_DIR` at a sportsdataverse-py checkout of the commit
+  `uv.lock` pins (the comparison tool is not in its wheel).
+- **Time:** about 15 minutes for `player_box` of a full season on 4 cores, most of it the R chain (`team_box` and `player_box` run
+  stage 01 first, because they read the schedule it writes).
+- **Exit 1** means the two differ, not which one is right: decide that, then fix the other. Exit 2 means the check
+  could not run. `PARITY_KEEP=<folder>` keeps both files.
+- **Whole games missing on the R side:** run it again once before you look for a cause. The R stages drop a game they
+  could not fetch without saying so (`tryCatch(..., error = function(e) NULL)`), so one failed download reads as a
+  difference. The report names the games. If the same ones are missing twice, it is a real difference.
+- **An R stage publishes when it runs directly** (04 and later always; 01 to 03 with `SDV_R_UPLOAD_PBP=1`,
+  which is also what makes them write).
+  To look at one stage's output, copy `R/` and `ops/` to an empty folder and run it from there behind the wrapper, which
+  replaces the publisher first and stops if it can't. Take `nba/betting_lines/` along: stage 01 fills missing spreads from
+  it and skips that without a word when it is absent.
+  `mkdir -p nba; SDV_PARITY_STAGE=R/<stage>.R Rscript ops/_r_no_publish.R -s <yr> -e <yr>` (with `SDV_R_UPLOAD_PBP=1` for
+  01 to 03). Before 02 or 03, run 01 there: it writes the schedule they read.
+- **Columns it doesn't compare:** `play_id` (R only), the second-chance and play-label columns (Python only) and `id`, which
+  is text in R. They are listed in `ops/parity_known_differences.json`; any other column on one side or of another type
+  fails the check. Update the list when a column is added on purpose.
+- It keeps ESPN's play order on both sides (`SDV_PBP_EVENT_ORDER=0`), so the pbp it builds isn't the published one.
+
 ## Repo Layout
 
 ```
