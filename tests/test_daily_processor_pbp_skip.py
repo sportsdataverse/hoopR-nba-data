@@ -1,7 +1,7 @@
 """Smoke test of ``run_py`` in ``scripts/daily_nba_data_processor.sh`` (Git Bash / bash): a failed pbp build skips the
 datasets that read its output and puts the working tree's pbp files back to the last commit.
 
-The test extracts ``discard_local_pbp`` and ``run_py`` from the script, runs them in a throw-away git repo
+The test extracts ``discard_local`` and ``run_py`` from the script, runs them in a throw-away git repo
 and puts a fake ``uv`` first on PATH (it records each ``--dataset`` and fails the pbp one after writing a
 pbp file). Nothing here touches the network or the real data tree.
 """
@@ -48,7 +48,7 @@ exit 0
 
 def _run(tmp_path: Path, pbp_fails: bool, pbp_rc: int = 7) -> tuple[list[str], int, Path]:
     text = SCRIPT.read_text(encoding="utf-8")
-    functions = _function(text, "discard_local_pbp") + _function(text, "run_py")
+    functions = _function(text, "discard_local") + _function(text, "run_py")
     repo = tmp_path / "repo"
     (repo / "nba" / "pbp" / "parquet").mkdir(parents=True)
     (repo / "python").mkdir()

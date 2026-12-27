@@ -47,6 +47,7 @@ if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
 # 02 and 03 read it from the same place.
 sched_dir <- if (r_upload_pbp) "nba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "nba", "schedules")
 years_vec <- opt$s:opt$e
+source(file.path("R", "raw_download_helper.R"))
 
 # --- hoopR#164 team-box repair --------------------------------------------
 # Mirrors python/nba_data_build/reshapers.py::_repair_team_box. The 2018
@@ -198,33 +199,33 @@ nba_team_box_games <- function(y) {
     )
 
     future::plan("multisession")
-    espn_df <- furrr::future_map_dfr(
+    reads <- furrr::future_map(
       season_team_box_list,
       function(x) {
-        resp <- glue::glue(
-          "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/json/final/{x}.json"
-        )
-        tb <- tryCatch(
-          hoopR:::helper_espn_nba_team_box(resp),
-          error = function(e) NULL,
-          warning = function(w) NULL
-        )
-        if (is.null(tb) || nrow(tb) == 0) {
-          return(NULL)
-        }
-        # hoopR#164: player sums from the SAME payload back the repair
-        pb <- tryCatch(
-          hoopR:::helper_espn_nba_player_box(resp),
-          error = function(e) NULL,
-          warning = function(w) NULL
-        )
-        tryCatch(
-          nba_repair_team_box(tb, pb),
-          error = function(e) tb
+        raw_read(
+          x,
+          glue::glue("https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/json/final/{x}.json"),
+          function(path) {
+            tb <- hoopR:::helper_espn_nba_team_box(path)
+            if (is.null(tb) || nrow(tb) == 0) {
+              return(NULL)
+            }
+            # hoopR#164: player sums from the SAME payload back the repair
+            pb <- tryCatch(
+              hoopR:::helper_espn_nba_player_box(path),
+              error = function(e) NULL
+            )
+            tryCatch(
+              nba_repair_team_box(tb, pb),
+              error = function(e) tb
+            )
+          }
         )
       },
       .options = furrr::furrr_options(seed = TRUE)
     )
+    # the schedule says every one of these files exists
+    espn_df <- raw_bind(reads, glue::glue("team_box {y}"), absent = "fail")
 
     if (nrow(espn_df) > 0 && !("largest_lead" %in% colnames(espn_df))) {
       espn_df$largest_lead <- NA_character_

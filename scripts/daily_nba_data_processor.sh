@@ -192,8 +192,9 @@ sdv_commit_push() {
 
 # A failed pbp build can leave this season's pbp files in the working tree (written before a failed
 # publish), and the commit below would push them next to boxes that were skipped for want of that pbp.
-# Put the tree back to the last commit so the repo keeps the pbp that matches the published boxes.
-discard_local_pbp() {
+# Put the tree back to the last commit so the repo keeps the pbp that matches the published boxes. A failed R
+# stage can likewise leave a schedule without its flags.
+discard_local() {
   git restore --staged --worktree -- "$1" >/dev/null 2>&1 || true
   git clean -fdq -- "$1" >/dev/null 2>&1 || true
 }
@@ -214,6 +215,7 @@ do
         git config --local user.email "action@github.com"
         git config --local user.name "Github Action"
         SEASON_RC=0
+        R_CHAIN_FAILED=0
         PBP_FAILED=0
         DS_FAILED=""
         BUILD_MARK=$(mktemp)
@@ -252,7 +254,7 @@ do
                 SEASON_RC=$rc
                 # exit 3 (cli.EXIT_PUBLISHED_GAP) = built and published, then the release has a season gap:
                 # that pbp is out, so keep its local files and let the datasets that read it run
-                if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local_pbp nba/pbp; fi
+                if [ "$ds" = "pbp" ] && [ "$rc" != "3" ]; then PBP_FAILED=1; discard_local nba/pbp; fi
                 if [ "$rc" != "3" ]; then DS_FAILED="${DS_FAILED:-} $ds"; fi
             }
             echo "::endgroup::"
@@ -299,11 +301,24 @@ do
         }
         run_r() {
             local script="$1"
+            # 01, 02 and 03 pass the season's schedule on through the tree, each adding its flag, and 03
+            # publishes it: after a failed 01 or 02 it would go out without that flag.
+            case "$script" in
+                *_02_team_box*|*_03_player_box*)
+                    if [ "$R_CHAIN_FAILED" = "1" ]; then
+                        echo "::warning ::skipping $script for season $i: an earlier stage it reads the schedule from failed"
+                        return 0
+                    fi
+                    ;;
+            esac
             echo "::group::$script $i"
             Rscript "$script" -s "$i" -e "$i" || {
                 rc=$?
                 echo "::warning ::$script for season $i exited with code $rc"
                 SEASON_RC=$rc
+                case "$script" in
+                    *_01_pbp*|*_02_team_box*|*_03_player_box*) R_CHAIN_FAILED=1; discard_local nba/schedules ;;
+                esac
             }
             echo "::endgroup::"
         }

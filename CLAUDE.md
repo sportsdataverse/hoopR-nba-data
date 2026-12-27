@@ -93,18 +93,26 @@ Rscript R/run_summary.R -s 2026 -e 2026       # per-run cli + $GITHUB_STEP_SUMMA
 `play_by_play_{year}.{rds,csv,parquet}`,
 `nba_player_box_{year}.{rds,csv,parquet}`, etc.
 
-The processor only accepts `-s` and `-e`; the R scripts always rebuild the
+The processor accepts `-s`, `-e` and `-l`; the R scripts always rebuild the
 season from the raw cache (no per-game skip-if-exists). Each `Rscript` runs
 under `||` so one failing script doesn't abort the season; the worst exit
 code (`RSCRIPT_RC`) is re-surfaced as a workflow `::error::` after all
 seasons finish, while whatever datasets succeeded are committed regardless
 (per-dataset `tryCatch` keeps partial output usable).
 
+A failed download never drops a game silently: the stages read the raw repo only through `R/raw_download_helper.R`
+(the same file in hoopR-mbb-data and hoopR-nba-data: change both), which retries a 429, a 5xx, a rate-limit 403 or a
+broken transfer like the Python build does. A file that still cannot be downloaded stops that season's dataset
+before it is built, names the ids and ends the script with an error. For 01 to 03 a listed game with no file (404),
+or one that is not JSON, does the same. A game that downloads and cannot be parsed is left out and named in the log.
+When 01 or 02 fails, `-l R` skips the later ones of 01 to 03, which read its schedule, and puts `nba/schedules` back
+to the last commit.
+
 ## Python build (`python/nba_data_build/`)
 
-A **parallel** polars implementation of the same compile (sdv-py #256 producers),
-added for a future cutover. It does NOT drive daily CI — the R scripts above still
-do. Full-frame parity-tested against the committed R oracle parquets. See
+The polars implementation of the same compile (sdv-py #256 producers). It drives the
+daily build: `scripts/daily_nba_data_processor.sh` runs it by default, and `-l R` runs
+the R scripts above as the fallback. Full-frame parity-tested against the committed R oracle parquets. See
 `python/README.md` for the CLI (`uv run python -m nba_data_build --dataset <k> -s
 <yr> -e <yr> [--publish|--dry-run]`) and `uv run pytest`. Any ESPN parsing change
 belongs upstream in `sportsdataverse.nba`, not here.
@@ -121,9 +129,9 @@ folders and compares the values. Run it before merging a change to either side's
   stage 01 first, because they read the schedule it writes).
 - **Exit 1** means the two differ, not which one is right: decide that, then fix the other. Exit 2 means the check
   could not run. `PARITY_KEEP=<folder>` keeps both files.
-- **Whole games missing on the R side:** run it again once before you look for a cause. The R stages drop a game they
-  could not fetch without saying so (`tryCatch(..., error = function(e) NULL)`), so one failed download reads as a
-  difference. The report names the games. If the same ones are missing twice, it is a real difference.
+- **Whole games missing on the R side** are a real difference: an R stage whose downloads fail stops with an error (exit
+  2 here) and names the games. Look for them in the R log, which names every game it left out because it could not be
+  parsed.
 - **An R stage publishes when it runs directly** (04 and later always; 01 to 03 with `SDV_R_UPLOAD_PBP=1`,
   which is also what makes them write).
   To look at one stage's output, copy `R/` and `ops/` to an empty folder and run it from there behind the wrapper, which
@@ -149,6 +157,7 @@ R/
   nba_13_player_crosswalk_creation.R  # Cross-source player crosswalk
   run_summary.R                       # Post-run cli summary -> Action log + $GITHUB_STEP_SUMMARY
   manifest_upload_helper.R            # Shared release-upload helper sourced by creation scripts
+  raw_download_helper.R               # Shared raw-file reader (retry, report, stop) sourced by creation scripts
 ops/init/
   0000_create_hoopR_releases_init.R   # One-time bootstrap of release tags on sportsdataverse-data
   0001_push_existing_release_data.R   # One-time backfill of historical seasons into releases

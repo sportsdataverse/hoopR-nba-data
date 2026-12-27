@@ -31,6 +31,7 @@ needs_bash = pytest.mark.skipif(BASH is None or os.name == "nt", reason="needs a
 RSCRIPT = """#!/bin/sh
 stage=$(basename "$SDV_PARITY_STAGE" _creation.R)
 [ "$stage" = "espn_nba_${R_FAILS:-}" ] && exit 1
+[ -f R/raw_download_helper.R ] || exit 1  # every stage sources it from the working directory
 echo "$stage wrapper=$1 gate=${SDV_R_UPLOAD_PBP:-unset} cwd=$PWD" >> "$CALLS"
 [ "${SDV_R_UPLOAD_PBP:-}" = 1 ] || exit 0
 [ -f nba/betting_lines/closing_lines_odds_api.parquet ] || exit 1
