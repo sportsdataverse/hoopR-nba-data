@@ -183,11 +183,16 @@ raw_collect <- function(reads, what, absent = c("report", "count", "fail")) {
 
   # cli_alert_warning's "! " is what R/run_summary.R looks for in the log
   warn <- function(text) cli::cli_alert_warning("{Sys.time()}: {text}")
-  # A message names the first few; the log also gets every id, except files that were never tried
+  # A message names the first few; the log also gets every id. Files never tried are only counted: they can be a
+  # whole season, and say nothing about the file.
   list_all <- function(rows) {
     if (length(rows) <= raw_show) return(invisible())
-    ids <- vapply(Filter(function(r) !isTRUE(r$not_tried), rows), function(r) as.character(r$id), character(1))
-    cli::cli_verbatim(paste0("  all ids: ", paste(ids, collapse = " ")))
+    tried <- Filter(function(r) !isTRUE(r$not_tried), rows)
+    ids <- vapply(tried, function(r) as.character(r$id), character(1))
+    rest <- length(rows) - length(tried)
+    cli::cli_verbatim(paste0(
+      "  all ids: ", paste(ids, collapse = " "), if (rest > 0) sprintf(" (and %d not tried)", rest) else ""
+    ))
   }
 
   warned <- Filter(function(r) length(r$warned) > 0, reads)

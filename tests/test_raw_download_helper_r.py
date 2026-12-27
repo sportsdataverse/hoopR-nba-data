@@ -93,7 +93,7 @@ season <- function(ids) {
   future::plan("multisession", workers = 2)
   bind(ids, "report", furrr::future_map(ids, read))
 }
-out$workers_lost <- season(rep("refused.json", 8))
+out$workers_lost <- season(rep("refused.json", 12))
 out$workers_next <- season(rep("down_twice.json", 4))
 tryCatch(raw_stop("x"), error = function(e) raw_note_season(2027, e))
 out$season <- tryCatch(raw_stop_if_failed("draft"), error = conditionMessage)
@@ -184,8 +184,11 @@ def test_the_log_names_every_file_when_the_message_cuts_the_list(result, kind):
 
 
 def test_workers_that_gave_up_read_again_for_the_next_season(result):
-    assert "8 of 8 files could not be read" in result["workers_lost"]["rows"]
+    assert "12 of 12 files could not be read" in result["workers_lost"]["rows"]
     assert "not tried" in result["workers_lost"]["rows"]
+    assert re.search(
+        r"all ids: (refused\.json ?)+\(and \d+ not tried\)", result["workers_lost"]["said"]
+    )
     assert len(result["workers_next"]["rows"]) == 4
 
 

@@ -26,10 +26,11 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 RSCRIPT = f"""#!/usr/bin/env bash
 stage=$(basename "$1" _creation.R); stage=${{stage#espn_{LEAGUE}_}}
 echo "$stage" >> "$RAN"
-dir={LEAGUE}/schedules/parquet
 sleep 0.05
 if [ "$stage" != "$FAILS" ] || [ -z "${{BEFORE_WRITE:-}}" ]; then
-    case "$stage" in 01*|02*|03*) echo "$stage" > "$dir/{LEAGUE}_schedule_$3.parquet" ;; esac
+    case "$stage" in
+        01*|02*|03*) for f in rds parquet; do echo "$stage" > "{LEAGUE}/schedules/$f/{LEAGUE}_schedule_$3.$f"; done ;;
+    esac
 fi
 [ "$stage" != "$FAILS" ]
 """
@@ -48,13 +49,18 @@ def _function(name):
 def _run(tmp_path, fails, *, before_write=True):
     """Run the stages for 2027 and return what ran, whether the season passed and the schedule files.
 
-    The failing stage stops before it writes the schedule, or after it with ``before_write=False``. 2028 stands
-    for another season: it has an uncommitted change and an untracked file that the run must leave alone.
+    The failing stage stops before it writes the schedule, or after it with ``before_write=False``. The rds copy
+    is ignored by git, as in the repo. 2028 stands for another season: it has an uncommitted change and an
+    untracked file that the run must leave alone.
     """
     folder = tmp_path / "repo" / LEAGUE / "schedules" / "parquet"
     folder.mkdir(parents=True)
     for year in (2027, 2028):
-        (folder / f"{LEAGUE}_schedule_{year}.parquet").write_text("committed\n")
+        (folder / f"{LEAGUE}_schedule_{year}.parquet").write_text("before\n")
+    rds = folder.parent / "rds" / f"{LEAGUE}_schedule_2027.rds"
+    rds.parent.mkdir()
+    rds.write_text("before\n")
+    (tmp_path / "repo" / ".gitignore").write_text(f"{LEAGUE}/*/rds/\n")
     rscript = tmp_path / "bin" / "Rscript"
     rscript.parent.mkdir()
     rscript.write_text(RSCRIPT, encoding="utf-8", newline="\n")
@@ -64,7 +70,9 @@ def _run(tmp_path, fails, *, before_write=True):
         f"echo edited > {LEAGUE}/schedules/parquet/{LEAGUE}_schedule_2028.parquet\n"
         f"echo mine > {LEAGUE}/schedules/parquet/notes.txt\n"
         "i=2027; SEASON_RC=0; R_CHAIN_FAILED=0; WP_INPUT_RC=0\n"
-        + _function("discard_local")
+        + _function("keep_schedule")
+        + _function("put_schedule_back")
+        + 'SCHEDULE_KEPT=$(mktemp -d); keep_schedule "$i" "$SCHEDULE_KEPT"\n'
         + _function("run_r")
         + "".join(f"run_r R/espn_{LEAGUE}_{s}_creation.R\n" for s in STAGES)
         + 'echo "SEASON_RC=$SEASON_RC WP_INPUT_RC=$WP_INPUT_RC"\n'
@@ -89,8 +97,9 @@ def _run(tmp_path, fails, *, before_write=True):
     assert files.pop("notes.txt") == "mine"
     schedule = files.pop(f"{LEAGUE}_schedule_2027.parquet")
     assert files == {}
+    assert rds.read_text().strip() == schedule
     # win probabilities are never built on a schedule that was put back (men's; the NBA script has no such step)
-    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "committed" or LEAGUE == "nba")
+    assert ("WP_INPUT_RC=0" in r.stdout) == (schedule != "before" or LEAGUE == "nba")
     return (tmp_path / "ran").read_text().split(), "SEASON_RC=0" in r.stdout, schedule
 
 
@@ -105,11 +114,11 @@ def _run(tmp_path, fails, *, before_write=True):
 def test_a_failed_stage_stops_the_ones_that_read_its_schedule_and_puts_the_schedule_back(
     tmp_path, fails, ran, before_write
 ):
-    assert _run(tmp_path, fails, before_write=before_write) == (ran, False, "committed")
+    assert _run(tmp_path, fails, before_write=before_write) == (ran, False, "before")
 
 
 def test_a_failed_03_puts_the_schedule_back_unless_it_was_complete(tmp_path):
-    assert _run(tmp_path / "a", "03_player_box") == (STAGES, False, "committed")
+    assert _run(tmp_path / "a", "03_player_box") == (STAGES, False, "before")
     # the season's schedule is published and written, then an all-season file fails
     done = _run(tmp_path / "b", "03_player_box", before_write=False)
     assert done == (STAGES, False, "03_player_box")

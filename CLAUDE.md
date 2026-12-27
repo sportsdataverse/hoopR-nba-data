@@ -105,8 +105,8 @@ A failed download never drops a game silently: the stages read the raw repo only
 broken transfer like the Python build does. A file that still cannot be downloaded stops that season's dataset
 before it is built, names the ids and ends the script with an error. For 01 to 03 a listed game with no file (404),
 or one that is not JSON, does the same. A game that downloads and cannot be parsed is left out and named in the log.
-When 01 or 02 fails, `-l R` skips the later ones of 01 to 03, which read its schedule, and puts that season's schedule
-back to the last commit.
+When 01 or 02 fails, `-l R` skips the later ones of 01 to 03, which read its schedule, and puts back that season's
+earlier schedule.
 
 ## Python build (`python/nba_data_build/`)
 
