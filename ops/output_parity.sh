@@ -130,7 +130,9 @@ echo "=== R chain: stages 01..${TARGET_NN} (they feed each other) ==="
 # The R stages call dir.create() one level at a time, which is NOT recursive, so
 # `nba/pbp` fails outright when `nba/` is absent. In the repo that dir is tracked and
 # always present; in a clean temp tree it is not. Seed it.
-mkdir -p "${R_OUT}/nba"
+mkdir -p "${R_OUT}/nba" "${R_OUT}/R"
+# The stages source R/raw_download_helper.R relative to the working directory.
+cp "${REPO_DIR}/R/raw_download_helper.R" "${R_OUT}/R/" || exit 2
 cd "${R_OUT}" || exit 2
 for f in "${REPO_DIR}"/R/espn_nba_[0-9][0-9]_*_creation.R; do
   nn="$(basename "$f" | sed -E 's/^espn_nba_([0-9]{2})_.*/\1/')"

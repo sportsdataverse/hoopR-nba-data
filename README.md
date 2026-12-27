@@ -210,6 +210,7 @@ hoopR-nba-data/
 │   ├── nba_11_team_crosswalk_creation.R
 │   ├── nba_12_schedule_crosswalk_creation.R
 │   ├── nba_13_player_crosswalk_creation.R
+│   ├── raw_download_helper.R
 │   └── run_summary.R
 ├── logs/   # per-run logs (gitignored where large)
 ├── nba/

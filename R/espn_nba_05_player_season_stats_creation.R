@@ -44,6 +44,8 @@ raw_base <- "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/mai
 
 # --- helpers ---------------------------------------------------------------
 
+source(file.path("R", "raw_download_helper.R"))
+
 safe_chr <- function(x) {
   if (is.null(x)) return(NA_character_)
   if (length(x) == 0) return(NA_character_)
@@ -247,16 +249,8 @@ split_made_attempted <- function(df) {
     dplyr::select(-c(.row, .k))
 }
 
-parse_one_athlete <- function(season, athlete_id, identity_lookup, raw_base) {
-  url <- glue::glue("{raw_base}/{athlete_id}.json")
-  raw <- tryCatch(
-    jsonlite::fromJSON(url, simplifyVector = FALSE),
-    error = function(e) {
-      # athlete may have no scraped stats file -- skip silently-ish
-      NULL
-    }
-  )
-  if (is.null(raw)) return(NULL)
+parse_one_athlete <- function(season, athlete_id, identity_lookup, path) {
+  raw <- jsonlite::fromJSON(path, simplifyVector = FALSE)
 
   categories <- raw[["categories"]] %||%
     raw[["statCategories"]] %||%
@@ -299,16 +293,17 @@ build_season_player_stats <- function(y) {
   )
 
   future::plan("multisession")
-  stats <- furrr::future_map_dfr(
+  reads <- furrr::future_map(
     athlete_ids,
     function(a) {
-      tryCatch(
-        parse_one_athlete(y, a, identity_lookup, raw_base),
-        error = function(e) NULL
-      )
+      raw_read(a, paste0(raw_base, "/", a, ".json"), function(path) {
+        parse_one_athlete(y, a, identity_lookup, path)
+      })
     },
     .options = furrr::furrr_options(seed = TRUE)
   )
+  # an athlete without a scraped stats file is normal
+  stats <- raw_bind(reads, glue::glue("player_season_stats {y}"), absent = "count")
 
   if (is.null(stats) || nrow(stats) == 0) {
     cli::cli_alert_warning(
@@ -400,6 +395,7 @@ purrr::walk(years_vec, function(y) {
       cli::cli_alert_danger(
         "{Sys.time()}: player_season_stats season {y} failed: {e$message}"
       )
+      raw_note_season(y, e)
     }
   )
 })
@@ -424,3 +420,5 @@ tryCatch({
 cli::cli_progress_message("")
 rm(years_vec)
 gcol <- gc()
+# A season whose raw files could not be read ends the script with an error
+raw_stop_if_failed("player_season_stats")

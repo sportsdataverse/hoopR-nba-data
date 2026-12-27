@@ -47,6 +47,7 @@ if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
 # 02 and 03 read it from the same place.
 sched_dir <- if (r_upload_pbp) "nba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "nba", "schedules")
 years_vec <- opt$s:opt$e
+source(file.path("R", "raw_download_helper.R"))
 # --- compile into player_box_{year}.parquet ---------
 
 nba_player_box_games <- function(y) {
@@ -66,20 +67,19 @@ nba_player_box_games <- function(y) {
     )
 
     future::plan("multisession")
-    espn_df <- furrr::future_map_dfr(
+    reads <- furrr::future_map(
       season_player_box_list,
       function(x) {
-        resp <- glue::glue(
-          "https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/json/final/{x}.json"
-        )
-        tryCatch(
-          hoopR:::helper_espn_nba_player_box(resp),
-          error = function(e) NULL,
-          warning = function(w) NULL
+        raw_read(
+          x,
+          glue::glue("https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main/nba/json/final/{x}.json"),
+          function(path) hoopR:::helper_espn_nba_player_box(path)
         )
       },
       .options = furrr::furrr_options(seed = TRUE)
     )
+    # the schedule says every one of these files exists
+    espn_df <- raw_bind(reads, glue::glue("player_box {y}"), absent = "fail")
 
     if (r_upload_pbp) {
       cli::cli_progress_step(

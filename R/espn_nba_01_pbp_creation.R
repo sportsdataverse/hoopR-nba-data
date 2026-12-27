@@ -54,6 +54,7 @@ if (nzchar(Sys.getenv("SDV_R_UPLOAD_PBP")) && !r_upload_pbp) {
 # 02 and 03 read it from the same place.
 sched_dir <- if (r_upload_pbp) "nba/schedules" else file.path(dirname(tempdir()), "sdv_r_rollback", "nba", "schedules")
 years_vec <- opt$s:opt$e
+source(file.path("R", "raw_download_helper.R"))
 
 # Optional local checkout of hoopR-nba-raw (env HOOPR_NBA_RAW_DIR). When set,
 # schedules + per-game JSON are read from disk instead of raw.githubusercontent.
@@ -309,7 +310,7 @@ nba_pbp_games <- function(y) {
       paste0("nba_schedule_", y, ".rds")
     ))
   } else {
-    sched <- hoopR:::rds_from_url(paste0(
+    sched <- raw_schedule(paste0(
       raw_base,
       "/nba/schedules/rds/nba_schedule_",
       y,
@@ -343,51 +344,34 @@ nba_pbp_games <- function(y) {
     )
 
     future::plan("multisession")
-    espn_df <- furrr::future_map_dfr(
+    reads <- furrr::future_map(
       season_pbp_list,
       function(x) {
-        tryCatch(
-          {
-            local_path <- if (raw_is_local) {
-              file.path(raw_base, "nba/json/final", paste0(x, ".json"))
-            } else {
-              tf <- tempfile(fileext = ".json")
-              utils::download.file(
-                glue::glue("{raw_base}/nba/json/final/{x}.json"),
-                tf,
-                quiet = TRUE,
-                mode = "wb"
-              )
-              tf
-            }
-            plays <- hoopR:::helper_espn_nba_pbp(local_path)
-            if (!is.null(plays) && nrow(plays) > 0) {
-              lk <- espn_nba_game_athletes(local_path)
-              for (i in 1:3) {
-                idc <- paste0("athlete_id_", i)
-                nmc <- paste0("athlete_name_", i)
-                if (idc %in% colnames(plays) && nrow(lk) > 0) {
-                  plays <- plays %>%
-                    dplyr::left_join(
-                      stats::setNames(lk, c(idc, nmc)),
-                      by = idc
-                    )
-                } else {
-                  plays[[nmc]] <- NA_character_
-                }
+        raw_read(x, paste0(raw_base, "/nba/json/final/", x, ".json"), function(path) {
+          plays <- hoopR:::helper_espn_nba_pbp(path)
+          if (!is.null(plays) && nrow(plays) > 0) {
+            lk <- espn_nba_game_athletes(path)
+            for (i in 1:3) {
+              idc <- paste0("athlete_id_", i)
+              nmc <- paste0("athlete_name_", i)
+              if (idc %in% colnames(plays) && nrow(lk) > 0) {
+                plays <- plays %>%
+                  dplyr::left_join(
+                    stats::setNames(lk, c(idc, nmc)),
+                    by = idc
+                  )
+              } else {
+                plays[[nmc]] <- NA_character_
               }
             }
-            if (!raw_is_local) {
-              unlink(local_path)
-            }
-            plays
-          },
-          error = function(e) NULL,
-          warning = function(w) NULL
-        )
+          }
+          plays
+        })
       },
       .options = furrr::furrr_options(seed = TRUE)
     )
+    # the schedule says every one of these files exists
+    espn_df <- raw_bind(reads, glue::glue("pbp {y}"), absent = "fail")
 
     if (!("coordinate_x" %in% colnames(espn_df)) && length(espn_df) > 1) {
       espn_df <- espn_df %>%
