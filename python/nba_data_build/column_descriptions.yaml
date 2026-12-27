@@ -33,3 +33,11 @@ pbp.game_spread: "The home team's line as ESPN gives it: negative = home favored
 pbp.home_favorite: "True when the home team is favored (`home_team_spread` > 0; `game_spread` < 0 in rebuilt assets)."
 pbp.game_spread_available: "True when a real line backs the spread columns (ESPN pickcenter, or the injected Odds API closing line)."
 pbp.home_team_spread: "The line as the expected home margin: positive = home favored."
+
+# ESPN's box score flags, passed through as sent. Checked against the published files of every season on 2026-12-26.
+player_box.did_not_play: "True when ESPN lists the player and they did not play; such a row has no minutes. To find who played, also check `minutes`: up to 300 rows a season (6,600 to 10,900 in 2006 to 2012) are false with no minutes."
+player_box.reason: "ESPN's reason for not playing, such as an injury. Read it only when `did_not_play` is true: ESPN writes COACH'S DECISION for nearly every player who did play. No season before 2013 has it."
+player_box.active: "True for the players ESPN has on the floor when the game ended, normally five a team. It does not mean active for the game: a player who finished on the bench is false. Nobody is marked before 2002, nor in more than half of the 2002 team-games."
+game_rosters.did_not_play: "True when ESPN lists the player and they did not play. Some rows are false for a player with no minutes; `player_box.minutes` settles it."
+game_rosters.active: "True for the players ESPN has on the floor when the game ended, normally five a team. It does not mean active for the game: a player who finished on the bench is false. Nobody is marked before 2002, nor in more than half of the 2002 team-games."
+game_rosters.reason: "ESPN's reason for not playing, such as an injury. Read it only when `did_not_play` is true: ESPN writes COACH'S DECISION for nearly every player who did play. Empty before 2013."

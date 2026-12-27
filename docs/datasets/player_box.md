@@ -66,9 +66,9 @@
 | `points` | Int32 | |
 | `starter` | Boolean | |
 | `ejected` | Boolean | |
-| `did_not_play` | Boolean | |
-| `reason` | String | |
-| `active` | Boolean | |
+| `did_not_play` | Boolean | True when ESPN lists the player and they did not play; such a row has no minutes. To find who played, also check `minutes`: up to 300 rows a season (6,600 to 10,900 in 2006 to 2012) are false with no minutes. |
+| `reason` | String | ESPN's reason for not playing, such as an injury. Read it only when `did_not_play` is true: ESPN writes COACH'S DECISION for nearly every player who did play. No season before 2013 has it. |
+| `active` | Boolean | True for the players ESPN has on the floor when the game ended, normally five a team. It does not mean active for the game: a player who finished on the bench is false. Nobody is marked before 2002, nor in more than half of the 2002 team-games. |
 | `athlete_jersey` | String | |
 | `athlete_short_name` | String | |
 | `athlete_headshot_href` | String | |

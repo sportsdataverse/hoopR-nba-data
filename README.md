@@ -179,11 +179,13 @@ pbp = load_nba_pbp(seasons=[2027])
 | `bash scripts/daily_nba_data_processor.sh -s 2027 -e 2027 -l draft` | Builds and publishes only the draft. `team_box` and `derived` work the same way |
 | `uv run python -m nba_data_build --dataset pbp -s 2027 -e 2027 --base ../nba --raw-root <raw>` (from `python/`) | Builds one dataset locally. It uploads only with `--publish`; `--dry-run` prints what would be uploaded |
 | `bash scripts/cron_crosswalks.sh -s 2027 -n` | Dry run of the crosswalk build. Without `-n` it publishes |
+| `SDV_PY_DIR=<sportsdataverse-py> bash ops/output_parity.sh -d player_box -s 2026` | Builds one season with both R and Python in temporary folders and compares the values. It never publishes |
 
 - **`<raw>`** is a checkout of `hoopR-nba-raw` or `https://raw.githubusercontent.com/sportsdataverse/hoopR-nba-raw/main`.
 - **Without `SDV_PUBLISH_DERIVED=1`** the processor skips the percentiles. The scheduled run sets it.
 - **Reprocess or recreate:** the processor rebuilds a season from the stored JSON in `hoopR-nba-raw`. To fetch a game again, run the scraper there. Only the crosswalks read live sites (ESPN, NBA Stats and Fox Sports).
 - **Python builds the data.** `-l R` runs the older R stages as a fallback.
+- **An R stage can publish when it runs:** 04 and later always, 01 to 03 with `SDV_R_UPLOAD_PBP=1`. To look at one's output safely, run it behind `ops/_r_no_publish.R` in an empty folder; CLAUDE.md has the steps.
 - **A publish is refused when a rebuilt file lost data**, for example rows, columns or finished games. If the loss is intended, set `SDV_SKIP_PUBLISH_GUARD=1`.
 
 ## **Repository layout**

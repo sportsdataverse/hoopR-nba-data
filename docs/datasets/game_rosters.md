@@ -53,10 +53,10 @@
 | `athlete_position` | String | |
 | `athlete_headshot` | String | |
 | `starter` | Boolean | |
-| `did_not_play` | Boolean | |
-| `active` | Boolean | |
+| `did_not_play` | Boolean | True when ESPN lists the player and they did not play. Some rows are false for a player with no minutes; `player_box.minutes` settles it. |
+| `active` | Boolean | True for the players ESPN has on the floor when the game ended, normally five a team. It does not mean active for the game: a player who finished on the bench is false. Nobody is marked before 2002, nor in more than half of the 2002 team-games. |
 | `ejected` | Boolean | |
-| `reason` | String | |
+| `reason` | String | ESPN's reason for not playing, such as an injury. Read it only when `did_not_play` is true: ESPN writes COACH'S DECISION for nearly every player who did play. Empty before 2013. |
 
 ## Coverage
 
