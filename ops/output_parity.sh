@@ -187,9 +187,10 @@ FINDINGS="${WORK}/findings.json"
 rc=$?
 
 if [ -n "${PARITY_KEEP:-}" ]; then
-  cp "${R_PARQUET}" "${PARITY_KEEP}/r_${STEM}_${SEASON}.parquet"
-  cp "${PY_PARQUET}" "${PARITY_KEEP}/py_${STEM}_${SEASON}.parquet"
-  cp "${FINDINGS}" "${PARITY_KEEP}/findings_${STEM}_${SEASON}.json"
+  cp "${R_PARQUET}" "${PARITY_KEEP}/r_${STEM}_${SEASON}.parquet" &&
+    cp "${PY_PARQUET}" "${PARITY_KEEP}/py_${STEM}_${SEASON}.parquet" &&
+    cp "${FINDINGS}" "${PARITY_KEEP}/findings_${STEM}_${SEASON}.json" || {
+    echo "::error ::could not copy the two builds to ${PARITY_KEEP}" >&2; exit 2; }
 fi
 
 # The tool only warns about a column on one side or of another type, and skips its values. Those

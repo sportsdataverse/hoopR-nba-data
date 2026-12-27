@@ -127,8 +127,9 @@ folders and compares the values. Run it before merging a change to either side's
 - **An R stage publishes when it runs directly** (04 and later always; 01 to 03 with `SDV_R_UPLOAD_PBP=1`,
   which is also what makes them write).
   To look at one stage's output, copy `R/` and `ops/` to an empty folder and run it from there behind the wrapper, which
-  replaces the publisher first and stops if it can't:
-  `mkdir nba; SDV_PARITY_STAGE=R/<stage>.R Rscript ops/_r_no_publish.R -s <yr> -e <yr>` (with `SDV_R_UPLOAD_PBP=1` for
+  replaces the publisher first and stops if it can't. Take `nba/betting_lines/` along: stage 01 fills missing spreads from
+  it and skips that without a word when it is absent.
+  `mkdir -p nba; SDV_PARITY_STAGE=R/<stage>.R Rscript ops/_r_no_publish.R -s <yr> -e <yr>` (with `SDV_R_UPLOAD_PBP=1` for
   01 to 03). Before 02 or 03, run 01 there: it writes the schedule they read.
 - **Columns it doesn't compare:** `play_id` (R only), the second-chance and play-label columns (Python only) and `id`, which
   is text in R. They are listed in `ops/parity_known_differences.json`; any other column on one side or of another type

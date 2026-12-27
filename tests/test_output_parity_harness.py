@@ -143,6 +143,17 @@ def test_each_dataset_runs_its_r_chain_behind_the_wrapper(tmp_path, dataset, sta
 
 
 @needs_bash
+def test_builds_that_could_not_be_kept_are_not_reported_as_agreement(tmp_path):
+    keep = tmp_path / "keep"
+    keep.mkdir()
+    (keep / "py_player_box_2026.parquet").symlink_to(tmp_path / "gone" / "x.parquet")
+    r, _ = _run(tmp_path, "player_box")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "could not copy the two builds" in r.stderr
+    assert "agree" not in r.stdout
+
+
+@needs_bash
 def test_a_reported_difference_exits_1_and_a_crash_exits_2(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
