@@ -10,13 +10,14 @@
 #
 # Exit 0 without building when the season's ESPN game rosters do not exist yet (preseason).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 echo "=== cron_crosswalks $(date -u +%FT%TZ)"
 LG=nba; PREFIX=NBA
 M=$((10#$(date +%m))); YR=$(date +%Y); [ "$M" -ge 10 ] && YR=$((YR + 1)); DRY=0   # END year: 2027 = 2026-27
 while getopts s:n flag; do
   case "$flag" in s) YR=$OPTARG;; n) DRY=1;; *) echo "usage: $0 [-s YYYY] [-n]" >&2; exit 2;; esac
 done
+[[ "$YR" =~ ^[0-9]{4}$ ]] || exit 2
 bad=
 fail() { echo "::error ::$*${bad:+ [$bad]}"; echo "EXIT=1"; exit 1; }
 
@@ -68,9 +69,10 @@ finish() { [ -z "$bad" ] || fail "$*"; echo "EXIT=0"; exit 0; }
 git add -- "$LG/crosswalk/parquet" "$LG"/crosswalk/*_in_data_repo.csv
 git diff --cached --quiet && { echo "crosswalks unchanged"; finish "nothing else changed"; }
 git commit -q -m "$PREFIX Data Updated (Start: $YR End: $YR)" 9>&- || fail "commit failed"
-for attempt in 1 2 3; do   # daily_nba.yml may push meanwhile; rebase --merge (parquet blobs)
+for _ in 1 2 3; do   # daily_nba.yml may push meanwhile; rebase --merge (parquet blobs)
   git push -q origin HEAD 9>&- && { echo "pushed $PREFIX $YR crosswalks"; finish "pushed the ones before it"; }
-  git fetch -q origin main 9>&- && git rebase -q --merge origin/main 9>&- \
+  git fetch -q origin main 9>&- || fail "could not fetch main"
+  git rebase -q --merge origin/main 9>&- \
     || { git rebase --abort 2>/dev/null; fail "cannot rebase onto origin/main"; }
 done
 fail "push rejected 3 times"
