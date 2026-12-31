@@ -1031,6 +1031,54 @@ def carry_player_ids(out: pl.DataFrame, archive_root: Path, season: int) -> pl.D
     return out
 
 
+#: Basketball-Reference player id by nba.com player id: a copy of sportsdataverse-py's
+#: ``sportsdataverse/nba/data/nba_bbref_player_ids.csv`` (see ``data/README.md``).
+BBREF_IDS_CSV = Path(__file__).resolve().parent / "data" / "nba_bbref_player_ids.csv"
+
+
+def add_bbref_ids(out: pl.DataFrame) -> pl.DataFrame:
+    """Add ``bbref_player_id`` as the player crosswalk's last column, joined on ``nba_player_id``.
+
+    Null where a row has no ``nba_player_id``, or the list has no id for the player (it runs to
+    December 2024, so later debuts are null). An existing column is replaced. Rows, their order and
+    every other column stay as they are.
+    """
+    if out.schema["nba_player_id"] != pl.Utf8:
+        raise TypeError(f"nba_player_id is {out.schema['nba_player_id']}, expected String")
+    ids = (
+        pl.read_csv(
+            BBREF_IDS_CSV,
+            columns=["player_id", "bbref_player_id"],
+            schema_overrides={"player_id": pl.Utf8, "bbref_player_id": pl.Utf8},
+        )
+        .rename({"player_id": "nba_player_id"})
+        .drop_nulls("bbref_player_id")
+    )
+    return out.drop("bbref_player_id", strict=False).join(
+        ids, on="nba_player_id", how="left", validate="m:1", maintain_order="left"
+    )
+
+
+def crosswalk_fill_bbref(season: int, *, base: Path) -> pl.DataFrame:
+    """The committed player crosswalk of ``season`` with ``bbref_player_id`` added (``--fill-bbref``).
+
+    Offline: nothing is matched again, so every other column is the committed file's.
+    """
+    path = Path(base) / "crosswalk" / "parquet" / f"nba_player_crosswalk_{season}.parquet"
+    current = pl.read_parquet(path)
+    out = add_bbref_ids(current)
+    kept = current.drop("bbref_player_id", strict=False)
+    if not out.drop("bbref_player_id").equals(kept):
+        raise RuntimeError(f"player_crosswalk {season}: adding the ids changed another column")
+    log.info(
+        "player_crosswalk %s: %d of %d rows have a bbref_player_id",
+        season,
+        out["bbref_player_id"].is_not_null().sum(),
+        out.height,
+    )
+    return out
+
+
 def check_player_match_rate(
     out: pl.DataFrame, season: int, today: datetime.date | None = None
 ) -> None:

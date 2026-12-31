@@ -49,6 +49,11 @@ def _run(argv: list[str] | None) -> int:
     )
     p.add_argument("--stats-root", default=None, help="stats JSON archive root for --from-archive")
     p.add_argument(
+        "--fill-bbref",
+        action="store_true",
+        help="player crosswalk only: add bbref_player_id to the committed seasons, changing nothing else",
+    )
+    p.add_argument(
         "--fill-alt",
         action="store_true",
         help="player crosswalk only: fill the committed seasons' Fox / Yahoo ids from hoopR-nba-alt-data",
@@ -113,6 +118,7 @@ def _run(argv: list[str] | None) -> int:
                 archive_root=a.archive_root,
                 stats_root=a.stats_root,
                 fill_alt=a.fill_alt,
+                fill_bbref=a.fill_bbref,
                 allow_empty=a.allow_empty,
                 allow_blank_second_chance=a.allow_blank_second_chance,
                 allow_v3_fallback=a.allow_v3_fallback,

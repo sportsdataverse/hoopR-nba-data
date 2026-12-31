@@ -389,3 +389,9 @@ human author is the sole attributable contributor.
 `bash scripts/cron_alt_fill.sh -s YYYY [-e YYYY] [-n]` runs on the droplet, not in a workflow:
 `/mnt/sdv_repos/bin/alt_daily.sh` (12:45 ET) calls it after parsing the season's CBS / Fox / Yahoo
 box scores into `hoopR-nba-alt-data`. It fills the committed schedule + player crosswalks' null Fox / Yahoo legs (`--fill-alt`, offline), then commits + publishes only the crosswalks that changed. `-n` fills a temp copy and compares; no lock, no commit.
+
+## Basketball-Reference ids on the player crosswalk
+
+`bbref_player_id` is joined on `nba_player_id` from `python/nba_data_build/data/nba_bbref_player_ids.csv` (its README has the
+source) by every player crosswalk build. `bash scripts/fill_bbref_ids.sh -s YYYY [-e YYYY]` adds it to committed seasons without
+matching anything again, then publishes and commits them: dispatch `daily_nba.yml` with `only: player_ids`.

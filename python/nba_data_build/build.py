@@ -60,6 +60,7 @@ def build_season(
     archive_root: str | Path | None = None,
     stats_root: str | Path | None = None,
     fill_alt: bool = False,
+    fill_bbref: bool = False,
     allow_empty: bool = False,
     allow_blank_second_chance: bool = False,
     allow_v3_fallback: bool = False,
@@ -83,6 +84,8 @@ def build_season(
         fill_alt: Player or schedule crosswalk -- fill the committed season's null
             Fox / Yahoo player or game ids from hoopR-nba-alt-data
             (``reshapers.crosswalk_fill_alt``), offline, leaving every other column as committed.
+        fill_bbref: Player crosswalk only -- add ``bbref_player_id`` to the committed season
+            (``reshapers.crosswalk_fill_bbref``), offline, leaving every other column as committed.
         allow_empty: Per-game datasets -- a season whose raw schedule has no
             ``game_json`` games returns an empty frame instead of raising, but
             only while no scheduled game has started (pre-season): a game whose
@@ -143,7 +146,11 @@ def build_season(
         # Season-level datasets (schedules/shots/...) build from the raw season
         # tree and/or already-built parquets -- no per-game loop.
         log.info("%s %s: season-level build starting (raw=%s via %s)", dataset, season, root, mode)
-        if fill_alt:
+        if fill_bbref:
+            if dataset != "player_crosswalk":
+                raise ValueError(f"--fill-bbref applies to player_crosswalk only, not {dataset}")
+            out = reshapers.crosswalk_fill_bbref(season, base=Path(base))
+        elif fill_alt:
             if dataset not in reshapers.CROSSWALKS:
                 raise ValueError(f"--fill-alt applies to the crosswalks only, not {dataset}")
             out = reshapers.crosswalk_fill_alt(
@@ -166,7 +173,7 @@ def build_season(
                 out = reshapers.SEASON_BUILDERS[dataset](season, raw_root=root, base=Path(base))
             except reshapers.MissingInputError as exc:
                 raise BuildError(str(exc)) from exc
-        player = dataset == "player_crosswalk" and not fill_alt
+        player = dataset == "player_crosswalk" and not fill_alt and not fill_bbref
         try:
             if player:
                 out = reshapers.carry_player_ids(out, Path(archive_root or base), season)
@@ -174,6 +181,7 @@ def build_season(
                 io.write_unmatched(out, spec, season, base=base)
             if player:
                 reshapers.check_player_match_rate(out, season)
+                out = reshapers.add_bbref_ids(out)
         except (TypeError, ValueError) as e:  # id dtype drift, or over the unmatched ceiling
             raise BuildError(str(e)) from e
         if out.height == 0:

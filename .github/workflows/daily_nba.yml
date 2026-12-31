@@ -36,9 +36,9 @@ on:
         default: true
       only:
         required: false
-        description: "all = the whole build. team_box / draft / derived = rebuild and PUBLISH only the team boxes / drafts / percentiles for these seasons"
+        description: "all = the whole build. team_box / draft / derived = rebuild and PUBLISH only the team boxes / drafts / percentiles for these seasons. player_ids = add bbref_player_id to these seasons' player crosswalks and PUBLISH them"
         type: choice
-        options: [all, team_box, draft, derived]
+        options: [all, team_box, draft, derived, player_ids]
         default: all
       skip_publish_guard:
         required: false
@@ -141,7 +141,9 @@ jobs:
           # the SAME processor -- the old daily_nba_R_processor.sh /
           # daily_nba_python_processor.sh are deprecation shims now, so the two
           # paths cannot drift in season handling, logging or commit format.
-          if [ "$ONLY" = "team_box" ] || [ "$ONLY" = "draft" ] || [ "$ONLY" = "derived" ]; then
+          if [ "$ONLY" = "player_ids" ]; then
+            bash scripts/fill_bbref_ids.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }}
+          elif [ "$ONLY" = "team_box" ] || [ "$ONLY" = "draft" ] || [ "$ONLY" = "derived" ]; then
             bash scripts/daily_nba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l "$ONLY"
           elif [ "${{ inputs.use_python_build }}" = "false" ]; then
             bash scripts/daily_nba_data_processor.sh -s ${{ env.START_YEAR }} -e ${{ env.END_YEAR }} -l R

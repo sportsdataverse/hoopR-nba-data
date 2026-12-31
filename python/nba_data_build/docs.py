@@ -209,6 +209,10 @@ _JOIN_PREFIXES = (
     ("nba_", "NBA Stats API id; joins the `nba_stats_*` releases (hoopR-nba-stats-data)."),
     ("fox_", "Fox Sports id."),
     ("yahoo_", "Yahoo Sports id."),
+    (
+        "bbref_",
+        "Basketball-Reference player id, joined on `nba_player_id` (players through December 2024).",
+    ),
 )
 
 
