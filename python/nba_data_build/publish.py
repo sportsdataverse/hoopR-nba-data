@@ -276,6 +276,12 @@ def publish_dataset(
     files = _dataset_files(spec, season, Path(base))
     if not files:
         log.warning("%s %s: no files to publish under %s", spec.dataset, season, base)
+    # The bulk ID backfill must finish every format for a season before
+    # the wrapper can advance the repository copy.
+    verify = spec.dataset.endswith("_crosswalk") and not dry_run and exists_check is None
+    assets = [p for p in files if p.stem == f"{spec.stem}_{season}"]
+    if verify and {p.suffix for p in assets} != {".csv", ".parquet", ".rds"}:
+        raise RuntimeError(f"incomplete {spec.dataset} for {season}")
     remote: dict[str, str] | None = {}
     if dry_run:
         pass
@@ -311,6 +317,15 @@ def publish_dataset(
         and pq_asset is not None
         and remote.get(pq_asset.name) == _sha256(pq_asset)
         and all(f.name in remote for f in files)
+        and (
+            not verify
+            or all(
+                remote.get(f.name) == _sha256(f)
+                if f.suffix != ".rds"
+                else (remote.get(f.name) or "").startswith("sha256:")
+                for f in assets
+            )
+        )
     ):
         log.info("%s %s: unchanged on %s -- skipped", spec.dataset, season, spec.tag)
         return {"tag": spec.tag, "files": [str(f) for f in files], "uploaded": 0}
@@ -342,6 +357,11 @@ def publish_dataset(
         run(["release", "upload", spec.tag, str(f), "--repo", repo, "--clobber"])
         count += 1
         log.info("uploaded %s -> %s (asset %d/%d)", f.name, spec.tag, count, len(files))
+    if verify:
+        confirmed = _release_digests(spec.tag, repo) or {}
+        failed = [p.name for p in assets if confirmed.get(p.name) != _sha256(p)]
+        if failed:
+            raise RuntimeError(f"unverified release assets {failed}, retry season {season}")
     if count:
         _stamp(spec.tag, run, repo)
     return {"tag": spec.tag, "files": [str(f) for f in files], "uploaded": count}

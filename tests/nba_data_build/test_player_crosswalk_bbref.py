@@ -64,3 +64,27 @@ def test_fill_writes_the_season_and_only_the_player_crosswalk(tmp_path):
     assert got["bbref_player_id"].is_not_null().sum() > 400
     with pytest.raises(ValueError, match="player_crosswalk only"):
         build.build_season("team_crosswalk", 2003, base=tmp_path, fill_bbref=True)
+
+
+def test_partial_release_requires_readback_before_success(tmp_path, monkeypatch):
+    from nba_data_build import publish
+    from nba_data_build.config import REGISTRY
+
+    spec = REGISTRY["player_crosswalk"]
+    pq = tmp_path / "crosswalk/parquet/nba_player_crosswalk_2021.parquet"
+    pq.parent.mkdir(parents=True)
+    _committed(2021).write_parquet(pq)
+    build.build_season("player_crosswalk", 2021, base=tmp_path, fill_bbref=True)
+    files = publish._dataset_files(spec, 2021, tmp_path)
+    remote = {p.name: publish._sha256(p) for p in files if p != pq}
+    monkeypatch.setattr(publish, "_release_digests", lambda tag, repo: remote.copy())
+    calls = []
+
+    def run():
+        return publish.publish_dataset(spec, 2021, base=tmp_path, runner=calls.append)
+
+    with pytest.raises(RuntimeError, match="unverified release"):
+        run()
+    assert [Path(call[3]).name for call in calls] == [pq.name]
+    remote[pq.name] = publish._sha256(pq)
+    assert run()["uploaded"] == 0

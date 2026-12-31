@@ -15,16 +15,19 @@ done
 END=${END:-$START}
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 
-rc=0
 (cd python && uv run python -m nba_data_build --dataset player_crosswalk -s "$START" -e "$END" \
-   --fill-bbref --base ../nba --publish) || { rc=$?; echo "::error ::fill exited with code $rc; committing the seasons it finished"; }
+   --fill-bbref --base ../nba --publish) || {
+     rc=$?
+     echo "::error ::player ID publication incomplete, no commit or push. Retry $START-$END."
+     exit "$rc"
+   }
 
 git add -- nba/crosswalk/parquet/nba_player_crosswalk_*.parquet nba/crosswalk/nba_player_crosswalk_in_data_repo.csv
-if git diff --cached --quiet; then echo "crosswalks unchanged"; exit "$rc"; fi
+if git diff --cached --quiet; then echo "crosswalks unchanged"; exit 0; fi
 git -c user.name="Github Action" -c user.email="action@github.com" \
   commit -q -m "NBA Data Updated (Start: $START End: $END)" || { echo "::error ::commit failed"; exit 1; }
 for _ in 1 2 3; do   # another job may push meanwhile; rebase --merge (parquet blobs)
-  git push -q origin HEAD && { echo "pushed player crosswalks $START-$END"; exit "$rc"; }
+  git push -q origin HEAD && { echo "pushed player crosswalks $START-$END"; exit 0; }
   git fetch -q origin main && git -c user.name="Github Action" -c user.email="action@github.com" rebase -q --merge origin/main \
     || { git rebase --abort 2>/dev/null; echo "::error ::cannot rebase onto origin/main"; exit 1; }
 done

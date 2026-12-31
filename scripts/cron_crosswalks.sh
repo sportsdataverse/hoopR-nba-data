@@ -23,6 +23,7 @@ fail() { echo "::error ::$*${bad:+ [$bad]}"; echo "EXIT=1"; exit 1; }
 # The git_pull sweep runs `pull --rebase --autostash` over every repo; holding its lock makes
 # it skip a round instead of stashing this build's outputs. git children get 9>&- so a
 # daemonized gc / credential cache cannot keep the lock after this exits.
+if [ "$DRY" = 0 ]; then
 exec 9>/tmp/git_pull_sdv.lock
 flock -w 3600 9 || fail "git_pull sweep held its lock for 1h"
 branch=$(git rev-parse --abbrev-ref HEAD)
@@ -31,12 +32,17 @@ if [ "$branch" != main ] || [ -n "$(git status --porcelain --untracked-files=no)
   fail "checkout is on '$branch' or has tracked changes; refusing to build"
 fi
 git pull -q --ff-only 9>&- || fail "git pull --ff-only failed"
+fi
 
 [ -f "$LG/game_rosters/parquet/game_rosters_$YR.parquet" ] \
   || { echo "no ESPN game rosters for $YR yet; nothing to build"; echo "EXIT=0"; exit 0; }
 
 base="../$LG"; mode=--publish
-if [ "$DRY" = 1 ]; then base=$(mktemp -d); mode=--dry-run; fi
+if [ "$DRY" = 1 ]; then
+  base=$(mktemp -d) || fail "cannot create dry-run directory"
+  trap 'rm -rf -- "$base"' EXIT
+  mode=--dry-run
+fi
 export PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 # On a failed dataset, stop there but still commit the ones before it, already published (a
 # dirty tree makes every later run refuse), then exit 1. The failed one's own outputs are
