@@ -28,6 +28,7 @@
 | `nba_player_id` | NBA Stats API id; joins the `nba_stats_*` releases (hoopR-nba-stats-data). |
 | `fox_athlete_id` | Fox Sports id. |
 | `yahoo_player_id` | Yahoo Sports id. |
+| `bbref_player_id` | Basketball-Reference player id, joined on `nba_player_id` (players through December 2024). |
 
 ## Automation
 
@@ -58,6 +59,7 @@
 | `match_method` | String | |
 | `match_confidence` | Float64 | |
 | `match_keys` | String | |
+| `bbref_player_id` | String | |
 
 ## Coverage
 

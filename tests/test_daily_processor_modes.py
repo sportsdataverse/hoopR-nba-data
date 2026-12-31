@@ -169,9 +169,10 @@ def test_an_unknown_mode_is_refused(tmp_path):
 
 def test_the_workflow_offers_every_partial_mode():
     yml = (SH.parents[1] / ".github/workflows/daily_nba.yml").read_text(encoding="utf-8")
-    assert "options: [all, team_box, draft, derived]" in yml
+    assert "options: [all, team_box, draft, derived, player_ids]" in yml
     # an option missing from this test falls through to the whole build
-    for mode in ("team_box", "draft", "derived"):
+    for mode in ("team_box", "draft", "derived", "player_ids"):
         assert f'[ "$ONLY" = "{mode}" ]' in yml
+    assert "bash scripts/fill_bbref_ids.sh -s" in yml
     assert '-l "$ONLY"' in yml and "ONLY: ${{ inputs.only }}" in yml
     assert "SDV_PUBLISH_DERIVED: ${{ (vars.SDV_PUBLISH_DERIVED || '1') != '0' && '1' || '0' }}" in yml

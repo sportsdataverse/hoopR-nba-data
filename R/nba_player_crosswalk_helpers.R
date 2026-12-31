@@ -134,7 +134,7 @@ xw_player_schema <- arrow::schema(
   fox_jersey = arrow::large_utf8(), fox_position_group = arrow::large_utf8(),
   yahoo_player_id = arrow::large_utf8(), yahoo_player_name = arrow::large_utf8(),
   match_method = arrow::large_utf8(), match_confidence = arrow::float64(),
-  match_keys = arrow::large_utf8()
+  match_keys = arrow::large_utf8(), bbref_player_id = arrow::large_utf8()
 )
 
 xw_stats_root_default <- function() {
@@ -662,7 +662,8 @@ xw_build_player_crosswalk <- function(y, nba_root = "nba", stats_root = xw_stats
       match_method = dplyr::coalesce(.data$match_method, "unmatched"),
       match_keys = dplyr::if_else(is.na(.data$nba_player_id), NA_character_, xw_match_keys),
       fox_athlete_id = NA_character_, fox_player = NA_character_, fox_jersey = NA_character_,
-      fox_position_group = NA_character_, yahoo_player_id = NA_character_, yahoo_player_name = NA_character_
+      fox_position_group = NA_character_, yahoo_player_id = NA_character_, yahoo_player_name = NA_character_,
+      bbref_player_id = NA_character_
     ) %>%
     dplyr::filter(.data$espn_team_id %in% xw_franchise_team_ids(espn_games)) %>%
     dplyr::arrange(.data$espn_team_id, !is.na(.data$espn_full_name), .data$espn_full_name, .data$espn_athlete_id)
@@ -694,6 +695,16 @@ xw_fill_alt_legs <- function(xwalk, y, xw_dir = "nba/crosswalk/parquet") {
   xwalk
 }
 
+# Basketball-Reference player id by nba.com player id, the R twin of reshapers.add_bbref_ids: same list
+# (python/nba_data_build/data/README.md), last column, NA where the player has no id.
+xw_bbref_ids_csv <- file.path("python", "nba_data_build", "data", "nba_bbref_player_ids.csv")
+xw_add_bbref_ids <- function(xwalk, path = xw_bbref_ids_csv) {
+  ids <- utils::read.csv(path, colClasses = "character", na.strings = "", encoding = "UTF-8")
+  stopifnot(is.character(xwalk$nba_player_id), !anyDuplicated(ids$player_id))
+  xwalk$bbref_player_id <- ids$bbref_player_id[match(xwalk$nba_player_id, ids$player_id, incomparables = NA)]
+  xwalk
+}
+
 # One season as the stage publishes it: build from the archive, carry ids from the other
 # committed seasons, keep the committed Fox / Yahoo legs, then the unmatched gate.
 # The parity script calls this too, so it checks the stage's own wiring.
@@ -704,7 +715,7 @@ xw_stage_season <- function(y, committed_dir = file.path("nba", "crosswalk", "pa
   xwalk <- xw_carry_player_ids(xwalk, y, xw_dir = committed_dir)
   xwalk <- xw_fill_alt_legs(xwalk, y, xw_dir = committed_dir)
   xw_check_match_rate(xwalk, y)
-  xwalk
+  xw_add_bbref_ids(xwalk)
 }
 
 # --- publish guard -----------------------------------------------------------
